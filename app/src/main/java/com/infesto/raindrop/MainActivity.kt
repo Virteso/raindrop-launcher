@@ -1,22 +1,30 @@
 package com.infesto.raindrop
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.infesto.raindrop.data.models.LauncherState
+import com.infesto.raindrop.ui.components.DefaultLauncherDialog
+import com.infesto.raindrop.ui.screens.MainScreen
+import com.infesto.raindrop.ui.screens.ManageFavoritesScreen
+import com.infesto.raindrop.ui.screens.ManageHiddenScreen
+import com.infesto.raindrop.ui.screens.SettingsScreen
+import com.infesto.raindrop.util.isDefaultLauncher
+import com.infesto.raindrop.viewmodel.LauncherViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -24,6 +32,15 @@ class MainActivity : ComponentActivity() {
     private val homeButtonPressedFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val activityResumedFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private var wasJustStarted = false
+    
+    private val viewModel: LauncherViewModel by viewModels()
+
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            // Refresh the app list in the ViewModel whenever a package is added, removed or changed
+            viewModel.refreshApps()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -36,12 +53,31 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
+
+        // Register for package changes (install/uninstall/update)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        registerReceiver(packageReceiver, filter)
         
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                AppListScreen(homeButtonPressedFlow, activityResumedFlow)
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = Color.Transparent
+                ) {
+                    LauncherApp(homeButtonPressedFlow, activityResumedFlow, viewModel)
+                }
             }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        unregisterReceiver(packageReceiver)
     }
 
     override fun onStart() {
@@ -65,55 +101,31 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppListScreen(homeButtonPressedFlow: SharedFlow<Unit>, activityResumedFlow: SharedFlow<Unit>) {
-    val context = LocalContext.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-    
-    var allApps by remember { mutableStateOf(listOf<AppInfo>()) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var isSearchVisible by rememberSaveable { mutableStateOf(false) }
+fun LauncherApp(
+    homeButtonPressedFlow: SharedFlow<Unit>,
+    activityResumedFlow: SharedFlow<Unit>,
+    viewModel: LauncherViewModel
+) {
+    val state by viewModel.currentState.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
-    var showDefaultLauncherDialog by rememberSaveable { mutableStateOf(false) }
-
-    val filteredApps = remember(allApps, searchQuery) {
-        if (searchQuery.isEmpty()) {
-            emptyList()
-        } else {
-            allApps
-                .filter { it.label.contains(searchQuery, ignoreCase = true) }
-                .sortedWith(
-                    compareByDescending<AppInfo> { it.label.startsWith(searchQuery, ignoreCase = true) }
-                        .thenBy { it.label.lowercase() }
-                )
-                .take(5)
-        }
-    }
+    var showDefaultLauncherDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        allApps = getInstalledApps(context)
-        if (!isDefaultLauncher(context)) {
+        if (!isDefaultLauncher(viewModel.getApplication())) {
             showDefaultLauncherDialog = true
         }
     }
 
     LaunchedEffect(homeButtonPressedFlow) {
         homeButtonPressedFlow.collect {
-            isSearchVisible = !isSearchVisible
-            if (!isSearchVisible) {
-                searchQuery = ""
-                keyboardController?.hide()
-            }
+            viewModel.handleHomeButton()
         }
     }
 
     LaunchedEffect(activityResumedFlow) {
         activityResumedFlow.collect {
-            if (isSearchVisible) {
-                // Focus and keyboard are handled by SearchBox's internal LaunchedEffect(Unit)
-                // but when returning to home, the SearchBox is already present.
-                // We re-focus here to ensure the keyboard pops up on resume.
+            if (state == LauncherState.SEARCH) {
                 focusRequester.requestFocus()
-                keyboardController?.show()
             }
         }
     }
@@ -123,57 +135,16 @@ fun AppListScreen(homeButtonPressedFlow: SharedFlow<Unit>, activityResumedFlow: 
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        val innerPadding = WindowInsets.systemBars.asPaddingValues()
-        
-        // Crossfade between the normal grouped list and the search results
-        Crossfade(
-            targetState = isSearchVisible,
-            animationSpec = tween(durationMillis = 300),
-            label = "AppListFade"
-        ) { searchActive ->
-            if (searchActive) {
-                // Search View: Only displays apps if there is an active query
-                AppList(
-                    apps = filteredApps,
-                    innerPadding = innerPadding,
-                    isSearchVisible = true,
-                    isSearching = searchQuery.isNotEmpty(),
-                    onAppClick = { app ->
-                        val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                        if (intent != null) {
-                            context.startActivity(intent)
-                        }
-                    }
-                )
-            } else {
-                // Normal View: Displays the full categorized app list
-                AppList(
-                    apps = allApps,
-                    innerPadding = innerPadding,
-                    isSearchVisible = false,
-                    isSearching = false,
-                    onAppClick = { app ->
-                        val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                        if (intent != null) {
-                            context.startActivity(intent)
-                        }
-                    }
+        when (state) {
+            LauncherState.SETTINGS -> SettingsScreen(viewModel = viewModel)
+            LauncherState.MANAGE_FAVORITES -> ManageFavoritesScreen(viewModel = viewModel)
+            LauncherState.MANAGE_HIDDEN -> ManageHiddenScreen(viewModel = viewModel)
+            else -> {
+                MainScreen(
+                    viewModel = viewModel,
+                    focusRequester = focusRequester
                 )
             }
-        }
-
-        // Search box slides and fades in/out from the top
-        AnimatedVisibility(
-            visible = isSearchVisible,
-            enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
-            exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top)
-        ) {
-            SearchBox(
-                query = searchQuery,
-                onQueryChange = { searchQuery = it },
-                focusRequester = focusRequester,
-                innerPadding = innerPadding
-            )
         }
     }
 }

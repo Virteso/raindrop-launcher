@@ -1,29 +1,27 @@
-package com.infesto.raindrop
+package com.infesto.raindrop.ui.components
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.infesto.raindrop.data.models.AppInfo
 
 @Composable
 fun AppList(
     apps: List<AppInfo>,
     innerPadding: PaddingValues,
-    isSearchVisible: Boolean,
-    isSearching: Boolean,
+    showHeaders: Boolean,
+    isSearchActive: Boolean,
     onAppClick: (AppInfo) -> Unit,
-    modifier: Modifier = Modifier
+    onAppLongClick: (AppInfo) -> Unit,
+    modifier: Modifier = Modifier,
+    footer: @Composable (() -> Unit)? = null
 ) {
     val topFade = 0.1f
     val bottomFade = 0.1f
@@ -45,21 +43,19 @@ fun AppList(
                 )
             },
         contentPadding = PaddingValues(
-            top = innerPadding.calculateTopPadding() + (if (isSearchVisible) 60.dp else 0.dp),
+            top = innerPadding.calculateTopPadding() + (if (isSearchActive) 60.dp else 16.dp),
             bottom = innerPadding.calculateBottomPadding() + 16.dp
         )
     ) {
-        if (isSearchVisible) {
-            // In Search Mode: Only show apps if there is an active query
-            if (isSearching) {
-                items(apps, key = { it.packageName }) { app ->
-                    AppItem(app = app) {
-                        onAppClick(app)
-                    }
-                }
+        if (!showHeaders) {
+            items(apps, key = { it.packageName }) { app ->
+                AppItem(
+                    app = app,
+                    onClick = { onAppClick(app) },
+                    onLongClick = { onAppLongClick(app) }
+                )
             }
         } else {
-            // In Normal Mode: Group all apps by their first letter
             val groupedApps = apps.groupBy { app ->
                 val firstChar = app.label.firstOrNull()?.uppercaseChar()
                 if (firstChar != null && firstChar.isLetter()) {
@@ -81,37 +77,17 @@ fun AppList(
                     )
                 }
                 items(appGroup, key = { it.packageName }) { app ->
-                    AppItem(app = app) {
-                        onAppClick(app)
-                    }
+                    AppItem(
+                        app = app,
+                        onClick = { onAppClick(app) },
+                        onLongClick = { onAppLongClick(app) }
+                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-fun AppItem(app: AppInfo, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        app.icon?.let { drawable ->
-            val bitmap = remember(drawable) { drawableToBitmap(drawable) }
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = null,
-                modifier = Modifier.size(32.dp)
-            )
+        
+        if (footer != null) {
+            item { footer() }
         }
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = app.label,
-            fontSize = 16.sp,
-            color = MaterialTheme.colorScheme.onBackground
-        )
     }
 }

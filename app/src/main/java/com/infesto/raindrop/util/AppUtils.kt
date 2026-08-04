@@ -1,4 +1,4 @@
-package com.infesto.raindrop
+package com.infesto.raindrop.util
 
 import android.content.Context
 import android.content.Intent
@@ -6,47 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.provider.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.createBitmap
-
-/**
- * Dialog to guide user to set this app as the default launcher.
- */
-@Composable
-fun DefaultLauncherDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Set as Default Launcher") },
-        text = { Text("Raindrop Launcher is not currently set as your default home app. Would you like to set it now?") },
-        confirmButton = {
-            TextButton(onClick = {
-                onDismiss()
-                try {
-                    context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-                } catch (_: Exception) {
-                    val intent = Intent(Intent.ACTION_MAIN).apply {
-                        addCategory(Intent.CATEGORY_HOME)
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                    }
-                    context.startActivity(intent)
-                }
-            }) {
-                Text("Settings")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Later")
-            }
-        }
-    )
-}
+import androidx.core.net.toUri
+import com.infesto.raindrop.data.models.AppInfo
 
 /**
  * Fetches all installed apps that have a launcher activity and sorts them by label.
@@ -82,6 +46,29 @@ fun drawableToBitmap(drawable: Drawable): Bitmap {
     drawable.setBounds(0, 0, canvas.width, canvas.height)
     drawable.draw(canvas)
     return bitmap
+}
+
+/**
+ * Opens the system settings for a specific application.
+ */
+fun openAppSettings(context: Context, packageName: String) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.fromParts("package", packageName, null)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(intent)
+}
+
+/**
+ * Initiates the uninstallation process for a specific application.
+ */
+fun uninstallApp(context: Context, packageName: String) {
+    // Using ACTION_DELETE is the modern way to request uninstallation.
+    val intent = Intent(Intent.ACTION_DELETE).apply {
+        data = "package:$packageName".toUri()
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(intent)
 }
 
 /**

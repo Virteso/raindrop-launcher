@@ -1,4 +1,4 @@
-package com.infesto.raindrop
+package com.infesto.raindrop.data.models
 
 import android.graphics.drawable.Drawable
 

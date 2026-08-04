@@ -9,7 +9,9 @@ import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,9 +25,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
@@ -47,17 +50,25 @@ class MainActivity : ComponentActivity() {
     private var wasJustStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
+        // Ensure the window itself remains transparent to show the wallpaper
+        window.setBackgroundDrawableResource(android.R.color.transparent)
+        
+        // Disable contrast enforcement to allow full transparency over wallpaper
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+        
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme()
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    AppListScreen(homeButtonPressedFlow, activityResumedFlow)
-                }
+                AppListScreen(homeButtonPressedFlow, activityResumedFlow)
             }
         }
     }
@@ -183,14 +194,52 @@ fun AppListScreen(homeButtonPressedFlow: SharedFlow<Unit>, activityResumedFlow: 
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        val innerPadding = WindowInsets.systemBars.asPaddingValues()
+        val topFade = 0.1f
+        val bottomFade = 0.1f
+        
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            topFade to Color.Black,
+                            1f - bottomFade to Color.Black,
+                            1f to Color.Transparent
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                },
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + (if (isSearchVisible) 60.dp else 0.dp),
+                bottom = innerPadding.calculateBottomPadding() + 16.dp
+            )
+        ) {
+            items(filteredApps) { app ->
+                AppItem(app = app) {
+                    val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+                    if (intent != null) {
+                        context.startActivity(intent)
+                    }
+                }
+            }
+        }
+
         if (isSearchVisible) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(horizontal = 16.dp)
+                    .padding(top = innerPadding.calculateTopPadding())
                     .focusRequester(focusRequester),
                 placeholder = { Text("Search apps...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -202,21 +251,20 @@ fun AppListScreen(homeButtonPressedFlow: SharedFlow<Unit>, activityResumedFlow: 
                     }
                 },
                 singleLine = true,
-                shape = MaterialTheme.shapes.medium
+                shape = MaterialTheme.shapes.medium,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.Black.copy(alpha = 0.7f),
+                    unfocusedContainerColor = Color.Black.copy(alpha = 0.5f),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedPlaceholderColor = Color.Gray,
+                    unfocusedPlaceholderColor = Color.Gray,
+                    focusedLeadingIconColor = Color.White,
+                    unfocusedLeadingIconColor = Color.White,
+                    focusedTrailingIconColor = Color.White,
+                    unfocusedTrailingIconColor = Color.White
+                )
             )
-        }
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(filteredApps) { app ->
-                AppItem(app = app) {
-                    val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                    if (intent != null) {
-                        context.startActivity(intent)
-                    }
-                }
-            }
         }
     }
 }

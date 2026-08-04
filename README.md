@@ -1,2 +1,2 @@
 # raindrop-launcher
-A simple anroid launcher inspired by Niagara
+A simple Android launcher inspired by Niagara

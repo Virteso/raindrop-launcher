@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -14,17 +15,31 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlin.time.Duration.Companion.milliseconds
 
 class MainActivity : ComponentActivity() {
+    private val homeButtonPressedFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val activityResumedFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private var isStarted = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -35,40 +50,153 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AppListScreen()
+                    AppListScreen(homeButtonPressedFlow, activityResumedFlow)
                 }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        isStarted = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        isStarted = false
+    }
+
+    override fun onResume() {
+        super.onResume()
+        activityResumedFlow.tryEmit(Unit)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            // Only toggle search if the launcher was already visible
+            if (isStarted) {
+                homeButtonPressedFlow.tryEmit(Unit)
             }
         }
     }
 }
 
 @Composable
-fun AppListScreen() {
+fun AppListScreen(homeButtonPressedFlow: SharedFlow<Unit>, activityResumedFlow: SharedFlow<Unit>) {
     val context = LocalContext.current
-    var apps by remember { mutableStateOf(listOf<AppInfo>()) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var allApps by remember { mutableStateOf(listOf<AppInfo>()) }
+    var searchQuery by remember { mutableStateOf("") }
+    var isSearchVisible by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    var showDefaultLauncherDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        apps = getInstalledApps(context)
+    val filteredApps = remember(allApps, searchQuery) {
+        if (searchQuery.isEmpty()) {
+            allApps
+        } else {
+            allApps.filter { it.label.contains(searchQuery, ignoreCase = true) }
+        }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Text(
-                text = "Apps",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 8.dp)
+    LaunchedEffect(Unit) {
+        allApps = getInstalledApps(context)
+        if (!isDefaultLauncher(context)) {
+            showDefaultLauncherDialog = true
+        }
+    }
+
+    LaunchedEffect(homeButtonPressedFlow) {
+        homeButtonPressedFlow.collect {
+            isSearchVisible = !isSearchVisible
+            if (!isSearchVisible) {
+                searchQuery = ""
+                keyboardController?.hide()
+            }
+        }
+    }
+
+    LaunchedEffect(isSearchVisible) {
+        if (isSearchVisible) {
+            delay(100.milliseconds)
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
+    LaunchedEffect(activityResumedFlow) {
+        activityResumedFlow.collect {
+            if (isSearchVisible) {
+                delay(100.milliseconds)
+                focusRequester.requestFocus()
+                keyboardController?.show()
+            }
+        }
+    }
+
+    if (showDefaultLauncherDialog) {
+        AlertDialog(
+            onDismissRequest = { showDefaultLauncherDialog = false },
+            title = { Text("Set as Default Launcher") },
+            text = { Text("Raindrop Launcher is not currently set as your default home app. Would you like to set it now?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDefaultLauncherDialog = false
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                    } catch (_: Exception) {
+                        val intent = Intent(Intent.ACTION_MAIN).apply {
+                            addCategory(Intent.CATEGORY_HOME)
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        }
+                        context.startActivity(intent)
+                    }
+                }) {
+                    Text("Settings")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDefaultLauncherDialog = false }) {
+                    Text("Later")
+                }
+            }
+        )
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (isSearchVisible) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .focusRequester(focusRequester),
+                placeholder = { Text("Search apps...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium
             )
         }
-        items(apps) { app ->
-            AppItem(app = app) {
-                val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                if (intent != null) {
-                    context.startActivity(intent)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            items(filteredApps) { app ->
+                AppItem(app = app) {
+                    val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+                    if (intent != null) {
+                        context.startActivity(intent)
+                    }
                 }
             }
         }
@@ -81,7 +209,7 @@ fun AppItem(app: AppInfo, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         app.icon?.let { drawable ->
@@ -129,4 +257,12 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap {
     drawable.setBounds(0, 0, canvas.width, canvas.height)
     drawable.draw(canvas)
     return bitmap
+}
+
+private fun isDefaultLauncher(context: Context): Boolean {
+    val intent = Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_HOME)
+    }
+    val resolveInfo = context.packageManager.resolveActivity(intent, 0)
+    return resolveInfo?.activityInfo?.packageName == context.packageName
 }

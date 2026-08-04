@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -36,9 +37,14 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlin.time.Duration.Companion.milliseconds
 
 class MainActivity : ComponentActivity() {
+    // Flow to handle Home button presses when the activity is already running
     private val homeButtonPressedFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    // Flow to handle when the activity returns to the foreground
     private val activityResumedFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private var isStarted = false
+
+    // Flag to track if the activity was just started from the background.
+    // This helps us distinguish between "returning home" and "toggling search while already home".
+    private var wasJustStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,27 +64,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        isStarted = true
-    }
-
-    override fun onStop() {
-        super.onStop()
-        isStarted = false
+        // Activity is being started or restarted from the background
+        wasJustStarted = true
     }
 
     override fun onResume() {
         super.onResume()
+        // Activity is now in the foreground and ready for interaction.
+        // We reset the flag here because onNewIntent is delivered before onResume when returning home.
+        wasJustStarted = false
         activityResumedFlow.tryEmit(Unit)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
-            // Only toggle search if the launcher was already visible
-            if (isStarted) {
-                homeButtonPressedFlow.tryEmit(Unit)
-            }
+        
+        // Detect if the intent was triggered by the Home button
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && !wasJustStarted) {
+            // If wasJustStarted is true, it means the Home button was used to return to the launcher
+            // from another app. If it's false, the user was already on the Home screen.
+            homeButtonPressedFlow.tryEmit(Unit)
         }
     }
 }
@@ -87,12 +93,17 @@ class MainActivity : ComponentActivity() {
 fun AppListScreen(homeButtonPressedFlow: SharedFlow<Unit>, activityResumedFlow: SharedFlow<Unit>) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    
+    // State for the full list of apps and the current filtered view
     var allApps by remember { mutableStateOf(listOf<AppInfo>()) }
-    var searchQuery by remember { mutableStateOf("") }
-    var isSearchVisible by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    
+    // UI state for search visibility and default launcher check
+    var isSearchVisible by rememberSaveable { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-    var showDefaultLauncherDialog by remember { mutableStateOf(false) }
+    var showDefaultLauncherDialog by rememberSaveable { mutableStateOf(false) }
 
+    // Filter apps based on search query whenever the query or the app list changes
     val filteredApps = remember(allApps, searchQuery) {
         if (searchQuery.isEmpty()) {
             allApps
@@ -101,23 +112,28 @@ fun AppListScreen(homeButtonPressedFlow: SharedFlow<Unit>, activityResumedFlow: 
         }
     }
 
+    // Load installed apps when the screen is first created
     LaunchedEffect(Unit) {
         allApps = getInstalledApps(context)
+        // Check if we are the default launcher and prompt if not
         if (!isDefaultLauncher(context)) {
             showDefaultLauncherDialog = true
         }
     }
 
+    // Handle home button toggling search
     LaunchedEffect(homeButtonPressedFlow) {
         homeButtonPressedFlow.collect {
             isSearchVisible = !isSearchVisible
             if (!isSearchVisible) {
+                // Clear search and hide keyboard when manually closing
                 searchQuery = ""
                 keyboardController?.hide()
             }
         }
     }
 
+    // Manage keyboard and focus when search becomes visible
     LaunchedEffect(isSearchVisible) {
         if (isSearchVisible) {
             delay(100.milliseconds)
@@ -126,6 +142,7 @@ fun AppListScreen(homeButtonPressedFlow: SharedFlow<Unit>, activityResumedFlow: 
         }
     }
 
+    // Re-show keyboard if returning to the app while search was already open
     LaunchedEffect(activityResumedFlow) {
         activityResumedFlow.collect {
             if (isSearchVisible) {
@@ -136,6 +153,7 @@ fun AppListScreen(homeButtonPressedFlow: SharedFlow<Unit>, activityResumedFlow: 
         }
     }
 
+    // Dialog to guide user to set this app as the default launcher
     if (showDefaultLauncherDialog) {
         AlertDialog(
             onDismissRequest = { showDefaultLauncherDialog = false },
@@ -205,6 +223,7 @@ fun AppListScreen(homeButtonPressedFlow: SharedFlow<Unit>, activityResumedFlow: 
 
 @Composable
 fun AppItem(app: AppInfo, onClick: () -> Unit) {
+    // A single row in the app list showing an icon and a label
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -213,6 +232,7 @@ fun AppItem(app: AppInfo, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         app.icon?.let { drawable ->
+            // Convert drawable to bitmap and remember it to avoid re-conversion on every recomposition
             val bitmap = remember(drawable) { drawableToBitmap(drawable) }
             Image(
                 bitmap = bitmap.asImageBitmap(),
@@ -229,6 +249,9 @@ fun AppItem(app: AppInfo, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Fetches all installed apps that have a launcher activity and sorts them by label.
+ */
 private fun getInstalledApps(context: Context): List<AppInfo> {
     val pm = context.packageManager
     val mainIntent = Intent(Intent.ACTION_MAIN, null)
@@ -244,6 +267,9 @@ private fun getInstalledApps(context: Context): List<AppInfo> {
     }.sortedBy { it.label.lowercase() }
 }
 
+/**
+ * Converts a Drawable into a Bitmap for display in a Compose Image.
+ */
 private fun drawableToBitmap(drawable: Drawable): Bitmap {
     if (drawable is BitmapDrawable) {
         return drawable.bitmap
@@ -259,6 +285,9 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap {
     return bitmap
 }
 
+/**
+ * Checks if this application is currently set as the default home app.
+ */
 private fun isDefaultLauncher(context: Context): Boolean {
     val intent = Intent(Intent.ACTION_MAIN).apply {
         addCategory(Intent.CATEGORY_HOME)

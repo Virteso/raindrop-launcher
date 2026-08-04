@@ -1,0 +1,55 @@
+# Built objects
+bin/
+gen/
+
+# Gradle
+.gradle/
+build/
+app/build/
+
+# Local configuration file (sdk path, etc)
+local.properties
+
+# Log Files
+*.log
+
+# Android Studio
+*.iml
+.idea/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+.idea/deploymentTargetDropDown.xml
+.idea/renderEmitters.xml
+
+# Keystore files
+*.jks
+*.keystore
+
+# External native build folder
+.externalNativeBuild/
+.cxx/
+
+# Google Services file (often downloaded)
+google-services.json
+
+# Captures
+captures/
+
+# NDK
+obj/
+
+# Memory dumps
+*.hprof
+
+# DS_Store
+.DS_Store
+
+# Navigation
+.navigation/
+
+# Lint
+lint/
+lint-results-*

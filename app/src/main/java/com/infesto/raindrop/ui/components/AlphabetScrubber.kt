@@ -1,0 +1,131 @@
+package com.infesto.raindrop.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+
+private val ScrubberWidth = 40.dp
+private val ScrubberEdgeInset = 12.dp
+private val BubbleSize = 64.dp
+
+/** Horizontal space lists should leave free at the end so they don't sit under the index. */
+val SideIndexWidth = ScrubberWidth + ScrubberEdgeInset
+
+/**
+ * Full-screen overlay with a vertical letter index on the right edge and a letter bubble
+ * that follows the finger while scrubbing. Only the index itself receives touches.
+ *
+ * The index is inset from the screen edge: touches in the outermost ~20dp are claimed by
+ * the system back gesture when gesture navigation is enabled.
+ */
+@Composable
+fun SideIndex(
+    letters: List<String>,
+    top: Dp,
+    bottom: Dp,
+    /** Called when the letter under the finger changes. */
+    onLetterSelected: (index: Int) -> Unit,
+    onScrubEnd: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** When false the letters are only drawn while touched; the index stays usable either way. */
+    lettersVisible: Boolean = true
+) {
+    val haptics = LocalHapticFeedback.current
+    var activeIndex by remember { mutableStateOf<Int?>(null) }
+    var fingerY by remember { mutableFloatStateOf(0f) }
+    val currentOnLetterSelected by rememberUpdatedState(onLetterSelected)
+    val currentOnScrubEnd by rememberUpdatedState(onScrubEnd)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = top, bottom = bottom, end = ScrubberEdgeInset)
+                .fillMaxHeight()
+                .width(ScrubberWidth)
+                .graphicsLayer { alpha = if (lettersVisible || activeIndex != null) 1f else 0f }
+                .pointerInput(letters) {
+                    awaitEachGesture {
+                        fun select(rawY: Float) {
+                            if (letters.isEmpty() || size.height == 0) return
+                            fingerY = rawY.coerceIn(0f, size.height.toFloat())
+                            val index = (fingerY / size.height * letters.size).toInt()
+                                .coerceIn(0, letters.lastIndex)
+                            if (index != activeIndex) {
+                                activeIndex = index
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentOnLetterSelected(index)
+                            }
+                        }
+
+                        val down = awaitFirstDown()
+                        down.consume()
+                        select(down.position.y)
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            change.consume()
+                            select(change.position.y)
+                        }
+
+                        activeIndex = null
+                        currentOnScrubEnd()
+                    }
+                },
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            letters.forEachIndexed { index, letter ->
+                val isActive = index == activeIndex
+                Text(
+                    text = letter,
+                    fontSize = if (isActive) 16.sp else 11.sp,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isActive) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+                )
+            }
+        }
+
+        // Letter bubble next to the index, following the finger
+        activeIndex?.let { letters.getOrNull(it) }?.let { letter ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = SideIndexWidth + 8.dp)
+                    .offset { IntOffset(0, (top.toPx() + fingerY - BubbleSize.toPx() / 2).roundToInt()) }
+                    .size(BubbleSize)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = letter,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+    }
+}

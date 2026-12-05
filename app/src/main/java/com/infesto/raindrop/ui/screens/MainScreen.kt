@@ -1,24 +1,55 @@
 package com.infesto.raindrop.ui.screens
 
+import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infesto.raindrop.data.models.AppInfo
+import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.ui.components.AppList
+import com.infesto.raindrop.ui.components.FavoritesHome
+import com.infesto.raindrop.ui.components.LetterHeaderHeight
 import com.infesto.raindrop.ui.components.SearchBox
+import com.infesto.raindrop.ui.components.SideIndex
+import com.infesto.raindrop.ui.components.SideIndexWidth
+import com.infesto.raindrop.ui.components.groupByLetter
+import com.infesto.raindrop.ui.components.headerIndices
 import com.infesto.raindrop.ui.popups.AppContextMenu
+import com.infesto.raindrop.ui.popups.FolderContextMenu
+import com.infesto.raindrop.ui.popups.FolderDialog
+import com.infesto.raindrop.ui.popups.FolderNameDialog
+import com.infesto.raindrop.ui.popups.FolderPickerDialog
+import com.infesto.raindrop.ui.components.FavoritesPositionEdit
+import com.infesto.raindrop.ui.popups.HomeAnchorRange
+import com.infesto.raindrop.ui.popups.HomeMenu
 import com.infesto.raindrop.util.openAppSettings
 import com.infesto.raindrop.util.uninstallApp
 import com.infesto.raindrop.viewmodel.LauncherViewModel
+
+/** Pending folder-name prompt: either creating a folder (optionally for an app) or renaming one. */
+private sealed interface FolderNameRequest {
+    data class Create(val packageName: String?, val hideFromList: Boolean) : FolderNameRequest
+    data class Rename(val folderId: String, val currentName: String) : FolderNameRequest
+}
+
+/** First entry of the side index: jumps back to favorites (the home screen). */
+internal const val FAVORITES_MARK = "★"
+
+private fun launchApp(context: Context, app: AppInfo) {
+    val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+    if (intent != null) context.startActivity(intent)
+}
 
 @Composable
 fun MainScreen(
@@ -28,30 +59,167 @@ fun MainScreen(
     val context = LocalContext.current
     val state by viewModel.currentState.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val favoriteApps by viewModel.favoriteApps.collectAsStateWithLifecycle()
+    val allApps by viewModel.allApps.collectAsStateWithLifecycle()
+    val favoriteItems by viewModel.favoriteItems.collectAsStateWithLifecycle()
     val filteredSearchApps by viewModel.filteredSearchApps.collectAsStateWithLifecycle()
-    val alphabeticalApps by viewModel.alphabeticalApps.collectAsStateWithLifecycle()
+    val alphabeticalItems by viewModel.alphabeticalItems.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val hidden by viewModel.hidden.collectAsStateWithLifecycle()
+    val folders by viewModel.folders.collectAsStateWithLifecycle()
+    val savedAnchor by viewModel.homeAnchor.collectAsStateWithLifecycle()
+    val showFavoriteLabels by viewModel.showFavoriteLabels.collectAsStateWithLifecycle()
+    val showHomeIndex by viewModel.showHomeIndex.collectAsStateWithLifecycle()
+
+    val searchItems = remember(filteredSearchApps) { filteredSearchApps.map { LauncherItem.App(it) } }
+    val appsByPackage = remember(allApps) { allApps.associateBy { it.packageName } }
+    // Every folder is in the A-Z list, so resolve folders from there to always get fresh contents
+    val folderItemsById = remember(alphabeticalItems) {
+        alphabeticalItems.filterIsInstance<LauncherItem.Folder>().associateBy { it.folder.id }
+    }
 
     var selectedAppForMenu by remember { mutableStateOf<AppInfo?>(null) }
+    var selectedFolderIdForMenu by remember { mutableStateOf<String?>(null) }
+    var openFolderId by remember { mutableStateOf<String?>(null) }
+    var appForFolderPicker by remember { mutableStateOf<AppInfo?>(null) }
+    var folderNameRequest by remember { mutableStateOf<FolderNameRequest?>(null) }
+    var showHomeMenu by remember { mutableStateOf(false) }
+    // Non-null while editing the favorites position: the unsaved draft value
+    var draftAnchor by remember { mutableStateOf<Float?>(null) }
     val innerPadding = WindowInsets.systemBars.asPaddingValues()
 
+    /**
+     * Fraction of the screen height (from the top) where the first favorite starts, and where the
+     * first app of a letter is placed when scrubbing.
+     */
+    val anchorFraction = draftAnchor ?: savedAnchor
+
+    // Leaving the home screen (e.g. home button -> search) cancels position editing
+    LaunchedEffect(state) { if (state != LauncherState.MAIN) draftAnchor = null }
+    BackHandler(enabled = draftAnchor != null) { draftAnchor = null }
+
+    // Favorites (home) and the A-Z list are separate views; the side index switches between them
+    val allAppsListState = rememberLazyListState()
+    val letterGroups = remember(alphabeticalItems) { groupByLetter(alphabeticalItems) { it.label } }
+    val letterHeaderIndices = remember(letterGroups) { headerIndices(letterGroups) }
+    val indexLetters = remember(letterGroups) { listOf(FAVORITES_MARK) + letterGroups.map { it.first } }
+    var scrubLetter by remember { mutableStateOf<String?>(null) }
+    var screenHeight by remember { mutableIntStateOf(0) }
+    // Must match AppList's top content padding (non-search)
+    val density = LocalDensity.current
+    val listTopPaddingPx = with(density) { (innerPadding.calculateTopPadding() + 16.dp).roundToPx() }
+    val anchorY = (screenHeight * anchorFraction).toInt()
+    // Space above the first letter so that, unscrolled, its first app sits at the anchor too
+    // (the same place scrubbing puts every letter's first app)
+    val allAppsLeadingSpace = with(density) {
+        (anchorY - listTopPaddingPx - LetterHeaderHeight.roundToPx()).coerceAtLeast(0).toDp()
+    }
+
+    val onAppClick: (AppInfo) -> Unit = { launchApp(context, it) }
+    val onAppLongClick: (AppInfo) -> Unit = { selectedAppForMenu = it }
+    val onFolderClick: (LauncherItem.Folder) -> Unit = { openFolderId = it.folder.id }
+    val onFolderLongClick: (LauncherItem.Folder) -> Unit = { selectedFolderIdForMenu = it.folder.id }
+
+    if (showHomeMenu) {
+        HomeMenu(
+            onDismiss = { showHomeMenu = false },
+            onEditPosition = { draftAnchor = savedAnchor },
+            onHomeSettings = { viewModel.setLauncherState(LauncherState.HOME_SETTINGS) },
+            onLauncherSettings = { viewModel.setLauncherState(LauncherState.SETTINGS) }
+        )
+    }
+
+    openFolderId?.let { id ->
+        val folder = folderItemsById[id]
+        if (folder == null) {
+            openFolderId = null
+        } else {
+            FolderDialog(
+                folder = folder,
+                onDismiss = { openFolderId = null },
+                onAppClick = { app ->
+                    openFolderId = null
+                    launchApp(context, app)
+                },
+                onAppLongClick = onAppLongClick
+            )
+        }
+    }
+
     selectedAppForMenu?.let { app ->
+        val currentFolder = folders.firstOrNull { app.packageName in it.packageNames }
         AppContextMenu(
             app = app,
             isFavorite = app.packageName in favorites,
             isHidden = app.packageName in hidden,
+            currentFolderName = currentFolder?.name,
             onDismiss = { selectedAppForMenu = null },
             onSettings = { openAppSettings(context, app.packageName) },
             onUninstall = { uninstallApp(context, app.packageName) },
             onToggleFavorite = { viewModel.toggleFavorite(app.packageName) },
             onToggleHidden = { viewModel.toggleHidden(app.packageName) },
+            onAddToFolder = { appForFolderPicker = app },
+            onRemoveFromFolder = { viewModel.removeFromFolder(app.packageName) },
             onLauncherSettings = { viewModel.setLauncherState(LauncherState.SETTINGS) }
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    selectedFolderIdForMenu?.let { id ->
+        val folder = folderItemsById[id]
+        if (folder == null) {
+            selectedFolderIdForMenu = null
+        } else {
+            FolderContextMenu(
+                folder = folder,
+                isFavorite = folder.key in favorites,
+                onDismiss = { selectedFolderIdForMenu = null },
+                onRename = { folderNameRequest = FolderNameRequest.Rename(id, folder.label) },
+                onToggleFavorite = { viewModel.toggleFavorite(folder.key) },
+                onDelete = { viewModel.deleteFolder(id) },
+                onLauncherSettings = { viewModel.setLauncherState(LauncherState.SETTINGS) }
+            )
+        }
+    }
+
+    appForFolderPicker?.let { app ->
+        FolderPickerDialog(
+            app = app,
+            folders = folders,
+            appsByPackage = appsByPackage,
+            isAppHidden = app.packageName in hidden,
+            onDismiss = { appForFolderPicker = null },
+            onFolderSelected = { folderId, hide ->
+                appForFolderPicker = null
+                viewModel.addToFolder(folderId, app.packageName, hide)
+            },
+            onNewFolder = { hide ->
+                appForFolderPicker = null
+                folderNameRequest = FolderNameRequest.Create(app.packageName, hide)
+            }
+        )
+    }
+
+    folderNameRequest?.let { request ->
+        val isRename = request is FolderNameRequest.Rename
+        FolderNameDialog(
+            title = if (isRename) "Rename folder" else "New folder",
+            initialName = (request as? FolderNameRequest.Rename)?.currentName ?: "",
+            confirmLabel = if (isRename) "Rename" else "Create",
+            onDismiss = { folderNameRequest = null },
+            onConfirm = { name ->
+                folderNameRequest = null
+                when (request) {
+                    is FolderNameRequest.Create ->
+                        viewModel.createFolder(name, request.packageName, request.hideFromList)
+                    is FolderNameRequest.Rename -> viewModel.renameFolder(request.folderId, name)
+                }
+            }
+        )
+    }
+
+    Box(modifier = Modifier
+        .fillMaxSize()
+        .onSizeChanged { screenHeight = it.height }
+    ) {
         Crossfade(
             targetState = state,
             animationSpec = tween(durationMillis = 300),
@@ -60,57 +228,85 @@ fun MainScreen(
             when (currentState) {
                 LauncherState.SEARCH -> {
                     AppList(
-                        apps = filteredSearchApps,
+                        items = searchItems,
                         innerPadding = innerPadding,
                         showHeaders = false,
                         isSearchActive = true,
-                        onAppClick = { app ->
-                            val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                            if (intent != null) context.startActivity(intent)
-                        },
-                        onAppLongClick = { selectedAppForMenu = it }
+                        onAppClick = onAppClick,
+                        onAppLongClick = onAppLongClick
                     )
                 }
                 LauncherState.ALL_APPS -> {
                     AppList(
-                        apps = alphabeticalApps,
+                        items = alphabeticalItems,
                         innerPadding = innerPadding,
                         showHeaders = true,
                         isSearchActive = false,
-                        onAppClick = { app ->
-                            val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                            if (intent != null) context.startActivity(intent)
-                        },
-                        onAppLongClick = { selectedAppForMenu = it }
+                        onAppClick = onAppClick,
+                        onAppLongClick = onAppLongClick,
+                        onFolderClick = onFolderClick,
+                        onFolderLongClick = onFolderLongClick,
+                        listState = allAppsListState,
+                        activeLetter = scrubLetter,
+                        endPadding = SideIndexWidth,
+                        leadingSpace = allAppsLeadingSpace,
+                        onLauncherSettings = { viewModel.setLauncherState(LauncherState.SETTINGS) }
                     )
                 }
                 LauncherState.MAIN -> {
-                    AppList(
-                        apps = favoriteApps,
-                        innerPadding = innerPadding,
-                        showHeaders = false,
-                        isSearchActive = false,
-                        onAppClick = { app ->
-                            val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                            if (intent != null) context.startActivity(intent)
-                        },
-                        onAppLongClick = { selectedAppForMenu = it },
-                        footer = {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 32.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                TextButton(onClick = { viewModel.setLauncherState(LauncherState.ALL_APPS) }) {
-                                    Text("Show All Apps")
-                                }
-                            }
+                    FavoritesHome(
+                        items = favoriteItems,
+                        topFraction = anchorFraction,
+                        endPadding = SideIndexWidth,
+                        onAppClick = onAppClick,
+                        onAppLongClick = onAppLongClick,
+                        onFolderClick = onFolderClick,
+                        onFolderLongClick = onFolderLongClick,
+                        onBackgroundLongPress = { if (draftAnchor == null) showHomeMenu = true },
+                        showLabels = showFavoriteLabels,
+                        edit = draftAnchor?.let { draft ->
+                            FavoritesPositionEdit(
+                                onMoveBy = { delta ->
+                                    draftAnchor = ((draftAnchor ?: draft) + delta).coerceIn(HomeAnchorRange)
+                                },
+                                onAccept = {
+                                    viewModel.setHomeAnchor(draft)
+                                    draftAnchor = null
+                                },
+                                // The draft starts at the saved position, so moved == differs from it
+                                onReset = if (draft != savedAnchor) ({ draftAnchor = savedAnchor }) else null
+                            )
                         }
                     )
                 }
                 else -> {}
             }
+        }
+
+        // Outside the Crossfade so a drag isn't interrupted when the index switches views
+        if (draftAnchor == null && (state == LauncherState.MAIN || state == LauncherState.ALL_APPS)) {
+            SideIndex(
+                lettersVisible = showHomeIndex || state != LauncherState.MAIN,
+                letters = indexLetters,
+                // Starts on the favorites' top edge, leaving the area above free like on the home screen
+                top = with(density) { anchorY.toDp() },
+                bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                onLetterSelected = { index ->
+                    scrubLetter = indexLetters[index]
+                    if (index == 0) {
+                        if (state != LauncherState.MAIN) viewModel.setLauncherState(LauncherState.MAIN)
+                    } else {
+                        // Put the letter's first app (header + 1) at a fixed height. A negative offset
+                        // moves it down; the list clamps at its start/end when it's too short.
+                        allAppsListState.requestScrollToItem(
+                            index = letterHeaderIndices[index - 1] + 1,
+                            scrollOffset = listTopPaddingPx - anchorY
+                        )
+                        if (state != LauncherState.ALL_APPS) viewModel.setLauncherState(LauncherState.ALL_APPS)
+                    }
+                },
+                onScrubEnd = { scrubLetter = null }
+            )
         }
 
         SearchBox(

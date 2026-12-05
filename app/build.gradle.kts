@@ -6,7 +6,8 @@ plugins {
 android {
     namespace = "com.infesto.raindrop"
     compileSdk {
-        version = release(37)
+        // 37.1: required by the Compose BOM in use
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
@@ -15,8 +16,6 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -38,22 +37,28 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // Size: the app is English-only, so drop the libraries' translations
+    androidResources {
+        localeFilters += "en"
+    }
+    // Size: Kotlin/version metadata isn't needed at runtime (no kotlin-reflect)
+    packaging {
+        resources.excludes += setOf("/META-INF/*.version", "/kotlin/**", "DebugProbesKt.bin")
+    }
+    // Size: don't embed the (Play-only) dependency report
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
 }
 
 dependencies {
-    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.compose.icons.core)
     implementation(libs.androidx.datastore.preferences)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(libs.androidx.junit)
 }

@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <!-- Base application theme. -->
     <style name="Theme.Raindrop_launcher" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowShowWallpaper">true</item>

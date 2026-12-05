@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.ui.components.DefaultLauncherDialog
+import com.infesto.raindrop.ui.screens.HomeSettingsScreen
 import com.infesto.raindrop.ui.screens.MainScreen
 import com.infesto.raindrop.ui.screens.ManageFavoritesScreen
 import com.infesto.raindrop.ui.screens.ManageHiddenScreen
@@ -130,6 +132,17 @@ fun LauncherApp(
         }
     }
 
+    // System back replaces on-screen back buttons. Screens that need their own back behaviour
+    // (e.g. cancelling position editing) register a BackHandler later, which takes priority.
+    BackHandler(enabled = state != LauncherState.MAIN) {
+        viewModel.setLauncherState(
+            when (state) {
+                LauncherState.MANAGE_FAVORITES, LauncherState.MANAGE_HIDDEN -> LauncherState.SETTINGS
+                else -> LauncherState.MAIN
+            }
+        )
+    }
+
     if (showDefaultLauncherDialog) {
         DefaultLauncherDialog(onDismiss = { showDefaultLauncherDialog = false })
     }
@@ -137,6 +150,7 @@ fun LauncherApp(
     Box(modifier = Modifier.fillMaxSize()) {
         when (state) {
             LauncherState.SETTINGS -> SettingsScreen(viewModel = viewModel)
+            LauncherState.HOME_SETTINGS -> HomeSettingsScreen(viewModel = viewModel)
             LauncherState.MANAGE_FAVORITES -> ManageFavoritesScreen(viewModel = viewModel)
             LauncherState.MANAGE_HIDDEN -> ManageHiddenScreen(viewModel = viewModel)
             else -> {

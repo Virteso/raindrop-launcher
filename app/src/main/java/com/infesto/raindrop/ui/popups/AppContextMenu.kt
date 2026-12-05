@@ -18,11 +18,14 @@ fun AppContextMenu(
     app: AppInfo,
     isFavorite: Boolean,
     isHidden: Boolean,
+    currentFolderName: String?,
     onDismiss: () -> Unit,
     onSettings: () -> Unit,
     onUninstall: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit,
+    onAddToFolder: () -> Unit,
+    onRemoveFromFolder: () -> Unit,
     onLauncherSettings: () -> Unit
 ) {
     ModalBottomSheet(
@@ -66,6 +69,25 @@ fun AppContextMenu(
                     onToggleFavorite()
                 }
             )
+            if (currentFolderName != null) {
+                PopupMenuItem(
+                    icon = Icons.Default.Clear,
+                    label = "Remove from \"$currentFolderName\"",
+                    onClick = {
+                        onDismiss()
+                        onRemoveFromFolder()
+                    }
+                )
+            } else {
+                PopupMenuItem(
+                    icon = Icons.Default.Add,
+                    label = "Add to folder",
+                    onClick = {
+                        onDismiss()
+                        onAddToFolder()
+                    }
+                )
+            }
             PopupMenuItem(
                 icon = if (isHidden) Icons.Default.Check else Icons.Default.Close,
                 label = if (isHidden) "Unhide App" else "Hide App",

@@ -64,6 +64,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val showFavoriteLabels = repository.showFavoriteLabelsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val showHomeIndex = repository.showHomeIndexFlow.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val showHomeClock = repository.showHomeClockFlow.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val showHomeMedia = repository.showHomeMediaFlow.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val listStyle = repository.listStyleFlow.stateIn(viewModelScope, SharingStarted.Eagerly, ListStyle())
     val theme = repository.themeFlow.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeSettings())
     /** User-saved colors as "#RRGGBB". */
@@ -256,6 +257,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setShowHomeClock(show: Boolean) {
         viewModelScope.launch { repository.setShowHomeClock(show) }
+    }
+
+    fun setShowHomeMedia(show: Boolean) {
+        viewModelScope.launch { repository.setShowHomeMedia(show) }
     }
 
     fun setListStyle(style: ListStyle) {

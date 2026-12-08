@@ -8,6 +8,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.infesto.raindrop.util.hasMediaAccess
+import com.infesto.raindrop.util.openMediaAccessSettings
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,11 +51,21 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
     val savedShowLabels by viewModel.showFavoriteLabels.collectAsStateWithLifecycle()
     val savedShowIndex by viewModel.showHomeIndex.collectAsStateWithLifecycle()
     val savedShowClock by viewModel.showHomeClock.collectAsStateWithLifecycle()
+    val savedShowMedia by viewModel.showHomeMedia.collectAsStateWithLifecycle()
     // Drafts: shown in the preview, only saved when accepted. The position is edited on the home screen itself.
     var showLabels by remember(savedShowLabels) { mutableStateOf(savedShowLabels) }
     var showIndex by remember(savedShowIndex) { mutableStateOf(savedShowIndex) }
     var showClock by remember(savedShowClock) { mutableStateOf(savedShowClock) }
-    val changed = showLabels != savedShowLabels || showIndex != savedShowIndex || showClock != savedShowClock
+    var showMedia by remember(savedShowMedia) { mutableStateOf(savedShowMedia) }
+    val changed = showLabels != savedShowLabels || showIndex != savedShowIndex || showClock != savedShowClock ||
+        showMedia != savedShowMedia
+    val context = LocalContext.current
+    // Rechecked on return from the system settings, where access is granted
+    var mediaAccess by remember { mutableStateOf(hasMediaAccess(context)) }
+    LifecycleResumeEffect(Unit) {
+        mediaAccess = hasMediaAccess(context)
+        onPauseOrDispose {}
+    }
     val favoriteItems by viewModel.favoriteItems.collectAsStateWithLifecycle()
     val alphabeticalItems by viewModel.alphabeticalItems.collectAsStateWithLifecycle()
     val indexLetters = remember(alphabeticalItems) {
@@ -73,6 +88,7 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
                         showLabels = savedShowLabels
                         showIndex = savedShowIndex
                         showClock = savedShowClock
+                        showMedia = savedShowMedia
                     }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Reset changes")
                     }
@@ -82,6 +98,7 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
                     viewModel.setShowFavoriteLabels(showLabels)
                     viewModel.setShowHomeIndex(showIndex)
                     viewModel.setShowHomeClock(showClock)
+                    viewModel.setShowHomeMedia(showMedia)
                     viewModel.setLauncherState(LauncherState.MAIN)
                 }) {
                     Icon(Icons.Default.Check, contentDescription = "Accept")
@@ -100,6 +117,7 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
                     showLabels = showLabels,
                     showIndex = showIndex,
                     showClock = showClock,
+                    showMedia = showMedia,
                     modifier = Modifier.fillMaxWidth(0.45f)
                 )
             }
@@ -114,6 +132,20 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
         item { SwitchRow("Show alphabet on home screen", showIndex) { showIndex = it } }
         // Its font and size are in Settings > Clock, with the other style settings
         item { SwitchRow("Show clock", showClock) { showClock = it } }
+        item {
+            SwitchRow("Show media controls", showMedia) {
+                showMedia = it
+                if (it && !mediaAccess) openMediaAccessSettings(context)
+            }
+        }
+        if (showMedia && !mediaAccess) {
+            item {
+                // Android only shares other apps' media sessions with apps that have notification access
+                SettingsMenuItem(Icons.Default.Notifications, "Allow notification access (needed for media controls)") {
+                    openMediaAccessSettings(context)
+                }
+            }
+        }
         item {
             SettingsMenuItem(Icons.Default.Favorite, "Manage Favorites") {
                 viewModel.setLauncherState(LauncherState.MANAGE_FAVORITES)
@@ -150,6 +182,7 @@ private fun HomePreview(
     showLabels: Boolean,
     showIndex: Boolean,
     showClock: Boolean,
+    showMedia: Boolean,
     modifier: Modifier = Modifier
 ) {
     val screenSize = LocalWindowInfo.current.containerSize
@@ -175,7 +208,8 @@ private fun HomePreview(
                     onFolderLongClick = {},
                     onBackgroundLongPress = {},
                     showLabels = showLabels,
-                    showClock = showClock
+                    showClock = showClock,
+                    showMedia = showMedia
                 )
                 SideIndex(
                     letters = indexLetters,

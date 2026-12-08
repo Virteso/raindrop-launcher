@@ -55,6 +55,8 @@ fun FavoritesHome(
     showLabels: Boolean = true,
     /** A clock just above the favorites (it moves with them). */
     showClock: Boolean = false,
+    /** Controls for playing media, under the clock. */
+    showMedia: Boolean = false,
     edit: FavoritesPositionEdit? = null
 ) {
     // Measure the screen first: fillMaxHeight(fraction) doesn't work inside a scrolling column
@@ -72,8 +74,8 @@ fun FavoritesHome(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 16.dp)
         ) {
-            // The clock sits at the bottom of the space above the favorites. If it doesn't fit
-            // below the status bar, the space grows instead of cutting the clock off.
+            // The clock and media controls sit at the bottom of the space above the favorites. If they
+            // don't fit below the status bar, the space grows instead of cutting them off.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -81,7 +83,10 @@ fun FavoritesHome(
                     .windowInsetsPadding(WindowInsets.statusBars),
                 contentAlignment = Alignment.BottomStart
             ) {
-                if (showClock) HomeClock(onLongClick = onBackgroundLongPress, modifier = Modifier.padding(bottom = 8.dp))
+                Column(modifier = Modifier.padding(bottom = 8.dp)) {
+                    if (showClock) HomeClock(onLongClick = onBackgroundLongPress)
+                    if (showMedia) HomeMedia(onLongClick = onBackgroundLongPress)
+                }
             }
             if (edit != null) {
                 // Zero-height slot on the spacer/favorites boundary: the bar is centred on that line

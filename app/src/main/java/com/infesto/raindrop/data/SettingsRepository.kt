@@ -38,6 +38,7 @@ class SettingsRepository(private val context: Context) {
     /** Whether the alphabet is drawn on the home screen (it stays usable when hidden). */
     private val showHomeIndexKey = booleanPreferencesKey("home_show_index")
     private val showHomeClockKey = booleanPreferencesKey("home_show_clock")
+    private val showHomeMediaKey = booleanPreferencesKey("home_show_media")
 
     // Each folder is stored as plain keys: its id in folderIdsKey, plus a name key and an app list
     private val folderIdsKey = stringSetPreferencesKey("folder_ids")
@@ -83,6 +84,7 @@ class SettingsRepository(private val context: Context) {
     val showFavoriteLabelsFlow: Flow<Boolean> = data.map { it[showFavoriteLabelsKey] ?: true }
     val showHomeIndexFlow: Flow<Boolean> = data.map { it[showHomeIndexKey] ?: true }
     val showHomeClockFlow: Flow<Boolean> = data.map { it[showHomeClockKey] ?: false }
+    val showHomeMediaFlow: Flow<Boolean> = data.map { it[showHomeMediaKey] ?: false }
     val listStyleFlow: Flow<ListStyle> = data.map { prefs ->
         ListStyle(
             appFont = FontChoice.fromId(prefs[listFontKey]),
@@ -126,6 +128,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setShowFavoriteLabels(show: Boolean) = set(showFavoriteLabelsKey, show)
     suspend fun setShowHomeIndex(show: Boolean) = set(showHomeIndexKey, show)
     suspend fun setShowHomeClock(show: Boolean) = set(showHomeClockKey, show)
+    suspend fun setShowHomeMedia(show: Boolean) = set(showHomeMediaKey, show)
 
     suspend fun setListStyle(style: ListStyle) {
         context.dataStore.edit {

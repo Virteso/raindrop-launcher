@@ -57,7 +57,6 @@ import com.infesto.raindrop.ui.components.LauncherListItem
 import com.infesto.raindrop.ui.components.LetterHeaderHeight
 import com.infesto.raindrop.ui.components.LocalListStyle
 import com.infesto.raindrop.ui.components.fontFamily
-import com.infesto.raindrop.ui.components.groupByLetter
 import com.infesto.raindrop.viewmodel.LauncherViewModel
 import kotlin.math.roundToInt
 
@@ -541,9 +540,9 @@ private fun ClockPreview() {
 /** A few rows of the real app list and a piece of the alphabet, drawn with [LocalListStyle]. */
 @Composable
 private fun AppListPreview(viewModel: LauncherViewModel) {
-    val alphabeticalItems by viewModel.alphabeticalItems.collectAsStateWithLifecycle()
-    val group = remember(alphabeticalItems) {
-        groupByLetter(alphabeticalItems) { it.label }.firstOrNull()?.let { [letter, items] -> letter to items.take(3) }
+    val letterGroups by viewModel.letterGroups.collectAsStateWithLifecycle()
+    val group = remember(letterGroups) {
+        letterGroups.firstOrNull()?.let { [letter, items] -> letter to items.take(3) }
     }
     val style = LocalListStyle.current
     Row(

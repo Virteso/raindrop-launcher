@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.infesto.raindrop.ui.components.SETTINGS_MARK
 import com.infesto.raindrop.ui.components.SideIndex
 import com.infesto.raindrop.ui.components.SideIndexWidth
-import com.infesto.raindrop.ui.components.groupByLetter
 import com.infesto.raindrop.viewmodel.LauncherViewModel
 import kotlin.math.roundToInt
 
@@ -71,9 +70,9 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
         onPauseOrDispose {}
     }
     val favoriteItems by viewModel.favoriteItems.collectAsStateWithLifecycle()
-    val alphabeticalItems by viewModel.alphabeticalItems.collectAsStateWithLifecycle()
-    val indexLetters = remember(alphabeticalItems) {
-        listOf(FAVORITES_MARK) + groupByLetter(alphabeticalItems) { it.label }.map { it.first } + SETTINGS_MARK
+    val letterGroups by viewModel.letterGroups.collectAsStateWithLifecycle()
+    val indexLetters = remember(letterGroups) {
+        listOf(FAVORITES_MARK) + letterGroups.map { it.first } + SETTINGS_MARK
     }
 
     SettingsScaffold(

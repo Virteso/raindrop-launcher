@@ -19,6 +19,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.WindowCompat
 import com.infesto.raindrop.data.models.LauncherState
@@ -197,6 +199,20 @@ fun LauncherApp(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // The launcher stays composed (only hidden) under the settings screens, so leaving settings
+        // doesn't rebuild it, and the A-Z list keeps its scroll position
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (state.isLauncherView) 1f else 0f }) {
+            // Only the launcher itself is styled; settings screens keep the default look
+            CompositionLocalProvider(LocalListStyle provides listStyle) {
+                MainScreen(
+                    viewModel = viewModel,
+                    focusRequester = focusRequester
+                )
+            }
+        }
+        // Keeps touches the settings screen doesn't take from reaching the hidden launcher
+        // (siblings don't share touches)
+        if (!state.isLauncherView) Box(Modifier.fillMaxSize().pointerInput(Unit) {})
         when (state) {
             LauncherState.SETTINGS -> SettingsScreen(viewModel = viewModel)
             LauncherState.HOME_SETTINGS -> savedStates.SaveableStateProvider(HOME_SETTINGS_STATE_KEY) {
@@ -208,15 +224,7 @@ fun LauncherApp(
             LauncherState.CLOCK_SETTINGS -> ClockSettingsScreen(viewModel = viewModel)
             LauncherState.MANAGE_FAVORITES -> ManageFavoritesScreen(viewModel = viewModel)
             LauncherState.MANAGE_HIDDEN -> ManageHiddenScreen(viewModel = viewModel)
-            else -> {
-                // Only the launcher itself is styled; settings screens keep the default look
-                CompositionLocalProvider(LocalListStyle provides listStyle) {
-                    MainScreen(
-                        viewModel = viewModel,
-                        focusRequester = focusRequester
-                    )
-                }
-            }
+            LauncherState.MAIN, LauncherState.ALL_APPS, LauncherState.SEARCH -> {}
         }
     }
 }

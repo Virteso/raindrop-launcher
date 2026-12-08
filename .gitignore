@@ -53,3 +53,6 @@ obj/
 # Lint
 lint/
 lint-results-*
+
+# Generated baseline profile (regenerate with :app:generateBaselineProfile)
+app/src/release/generated/baselineProfiles/baseline-prof.txt

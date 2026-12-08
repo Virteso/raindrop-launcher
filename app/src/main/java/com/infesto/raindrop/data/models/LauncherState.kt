@@ -11,5 +11,8 @@ enum class LauncherState {
     APP_SETTINGS,      // App rows: font, size and icon shape
     CLOCK_SETTINGS,    // Home screen clock: font and size
     MANAGE_FAVORITES, // Reorder and toggle favorites
-    MANAGE_HIDDEN     // Toggle hidden apps
+    MANAGE_HIDDEN;    // Toggle hidden apps
+
+    /** One of the launcher's own views (favorites, A-Z list, search), not a settings screen. */
+    val isLauncherView: Boolean get() = this == MAIN || this == ALL_APPS || this == SEARCH
 }

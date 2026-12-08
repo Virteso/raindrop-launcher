@@ -58,15 +58,17 @@ fun headerIndices(groups: List<Pair<String, List<*>>>): List<Int> {
 
 @Composable
 fun AppList(
+    /** Entries without headers (search). Ignored when [groups] is set. */
     items: List<LauncherItem>,
     innerPadding: PaddingValues,
-    showHeaders: Boolean,
     isSearchActive: Boolean,
     onAppClick: (AppInfo) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
     modifier: Modifier = Modifier,
     onFolderClick: (LauncherItem.Folder) -> Unit = {},
     onFolderLongClick: (LauncherItem.Folder) -> Unit = {},
+    /** If set, the entries grouped by letter (precomputed, see [groupByLetter]), shown with letter headers. */
+    groups: List<Pair<String, List<LauncherItem>>>? = null,
     listState: LazyListState = rememberLazyListState(),
     /**
      * Letter being scrubbed, if any; entries under other letters are hidden meanwhile. A lambda so
@@ -84,9 +86,6 @@ fun AppList(
     onLauncherSettings: (() -> Unit)? = null,
     onLauncherInfo: (() -> Unit)? = null
 ) {
-    val groups = remember(items, showHeaders) {
-        if (showHeaders) groupByLetter(items) { it.label } else emptyList()
-    }
     val letterAlpha = rememberLetterAlpha(activeLetter)
     val style = LocalListStyle.current
     val headerTextStyle = MaterialTheme.typography.titleMedium.let {
@@ -123,7 +122,7 @@ fun AppList(
             bottom = innerPadding.calculateBottomPadding() + 16.dp
         )
     ) {
-        if (!showHeaders) {
+        if (groups == null) {
             items(items, key = { it.key }) { item ->
                 LauncherListItem(item, onAppClick, onAppLongClick, onFolderClick, onFolderLongClick)
             }

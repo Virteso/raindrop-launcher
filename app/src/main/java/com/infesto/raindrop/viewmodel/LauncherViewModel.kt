@@ -11,6 +11,7 @@ import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.ThemeSettings
+import com.infesto.raindrop.ui.components.groupByLetter
 import com.infesto.raindrop.util.deleteFontFile
 import com.infesto.raindrop.util.getInstalledApps
 import com.infesto.raindrop.util.importFontFile
@@ -109,7 +110,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val appItems = apps.filter { it.packageName !in hideList }.map { LauncherItem.App(it) }
         val folderItems = folderList.map { it.toItem(appsByPackage) }
         (appItems + folderItems).sortedBy { it.label.lowercase() }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * [alphabeticalItems] grouped by first letter, precomputed off the main thread whenever the apps
+     * change, so the list and the alphabet never group on the fly.
+     */
+    val letterGroups = alphabeticalItems
+        .map { items -> groupByLetter(items) { it.label } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
         viewModelScope.launch { repository.homeAnchorFlow.collect { _homeAnchor.value = it } }

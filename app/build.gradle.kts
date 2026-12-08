@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -56,6 +57,19 @@ android {
     }
 }
 
+// The baseline profile plugin's profiling build (a copy of release) must keep the real class names,
+// or the profile won't match the release build. The plugin only turns off isMinifyEnabled, not the
+// optimization block. Runs after the plugin has created the build type.
+androidComponents {
+    finalizeDsl { android ->
+        android.buildTypes.findByName("nonMinifiedRelease")?.apply {
+            optimization { enable = false }
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
+    }
+}
+
 dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
@@ -63,4 +77,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.compose.icons.core)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    // Applies the baseline profile on sideloaded installs too (Play does it itself)
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 }

@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infesto.raindrop.data.models.FontChoice
 import com.infesto.raindrop.data.models.IconShape
-import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.data.models.ListFont
 import com.infesto.raindrop.data.models.ListStyle
@@ -48,6 +47,11 @@ import com.infesto.raindrop.data.models.SystemBarIcons
 import com.infesto.raindrop.data.models.ThemeColor
 import com.infesto.raindrop.ui.theme.LauncherTheme
 import com.infesto.raindrop.ui.theme.supportsWallpaperColors
+import com.infesto.raindrop.ui.components.HomeClock
+import com.infesto.raindrop.ui.components.format
+import com.infesto.raindrop.data.models.DateStyle
+import androidx.compose.ui.platform.LocalConfiguration
+import java.util.Date
 import com.infesto.raindrop.ui.components.IndexLetter
 import com.infesto.raindrop.ui.components.LauncherListItem
 import com.infesto.raindrop.ui.components.LetterHeaderHeight
@@ -58,8 +62,8 @@ import com.infesto.raindrop.viewmodel.LauncherViewModel
 import kotlin.math.roundToInt
 
 /*
- * Look settings, split into Theme, Alphabet and Apps screens. Each shows a live preview of the app
- * list and only saves its changes when accepted.
+ * Look settings, split into Theme, Alphabet, Apps and Clock screens. Each shows a live preview and
+ * only saves its changes when accepted.
  */
 
 /** Colors and the darkened background. */
@@ -162,6 +166,56 @@ fun AppSettingsScreen(viewModel: LauncherViewModel) {
     }
 }
 
+/**
+ * The home screen clock: the time's size and font, and the date's visibility, format, size and font.
+ * The clock itself is shown or hidden in the home screen settings.
+ */
+@Composable
+fun ClockSettingsScreen(viewModel: LauncherViewModel) {
+    val drafts = rememberStyleDrafts(viewModel)
+    val fontFiles by viewModel.fontFiles.collectAsStateWithLifecycle()
+    val setClockFont: (FontChoice) -> Unit = { drafts.style = drafts.style.copy(clockFont = it) }
+    val setDateFont: (FontChoice) -> Unit = { drafts.style = drafts.style.copy(dateFont = it) }
+    val pickClockFont = rememberFontPicker(viewModel, setClockFont)
+    val pickDateFont = rememberFontPicker(viewModel, setDateFont)
+    val deleteFont: (String) -> Unit = { drafts.deleteFont(viewModel, it) }
+    val locale = LocalConfiguration.current.locales[0]
+    val today = remember { Date() }
+
+    StyleSettingsScaffold(viewModel, "Clock", drafts, preview = { ClockPreview() }) {
+        item {
+            // 5% steps: 50%...200% is 30 intervals
+            ScaleSlider("Clock size", drafts.style.clockScale, ListStyle.ClockScaleRange, steps = 29) {
+                drafts.style = drafts.style.copy(clockScale = it)
+            }
+        }
+        item { SectionTitle("Clock font") }
+        fontChoices(fontFiles, drafts.style.clockFont, setClockFont, deleteFont, pickClockFont, keyPrefix = "clock_")
+
+        item { SectionTitle("Date") }
+        item(key = "show_date") {
+            SwitchRow("Show date", drafts.style.showDate) { drafts.style = drafts.style.copy(showDate = it) }
+        }
+        if (drafts.style.showDate) {
+            item(key = "date_size") {
+                ScaleSlider("Date size", drafts.style.dateScale, ListStyle.ClockScaleRange, steps = 29) {
+                    drafts.style = drafts.style.copy(dateScale = it)
+                }
+            }
+            item { SectionTitle("Date format") }
+            DateStyle.entries.forEach { format ->
+                item(key = "date_format_$format") {
+                    ChoiceRow(format.format(today, locale), drafts.style.dateFormat == format) {
+                        drafts.style = drafts.style.copy(dateFormat = format)
+                    }
+                }
+            }
+            item { SectionTitle("Date font") }
+            fontChoices(fontFiles, drafts.style.dateFont, setDateFont, deleteFont, pickDateFont, keyPrefix = "date_")
+        }
+    }
+}
+
 /** Editable copies of the saved style and theme; shown live, saved only when accepted. */
 private class StyleDrafts(
     val savedStyle: ListStyle,
@@ -183,6 +237,8 @@ private class StyleDrafts(
         val deleted = FontChoice.File(fileName)
         if (style.appFont == deleted) style = style.copy(appFont = FontChoice.Default)
         if (style.indexFont == deleted) style = style.copy(indexFont = FontChoice.Default)
+        if (style.clockFont == deleted) style = style.copy(clockFont = FontChoice.Default)
+        if (style.dateFont == deleted) style = style.copy(dateFont = FontChoice.Default)
         viewModel.deleteFont(fileName)
     }
 }
@@ -196,19 +252,18 @@ private fun rememberStyleDrafts(viewModel: LauncherViewModel): StyleDrafts {
     }
 }
 
-/** Settings scaffold with the app list preview on top and reset/accept buttons at the bottom. */
+/**
+ * Settings scaffold with a preview on top (by default the app list) and reset/accept buttons at the
+ * bottom. The preview is drawn with the draft style.
+ */
 @Composable
 private fun StyleSettingsScaffold(
     viewModel: LauncherViewModel,
     title: String,
     drafts: StyleDrafts,
+    preview: @Composable () -> Unit = { AppListPreview(viewModel) },
     content: LazyListScope.() -> Unit
 ) {
-    val alphabeticalItems by viewModel.alphabeticalItems.collectAsStateWithLifecycle()
-    val previewGroup = remember(alphabeticalItems) {
-        groupByLetter(alphabeticalItems) { it.label }.firstOrNull()?.let { [letter, items] -> letter to items.take(3) }
-    }
-
     // The whole screen uses the draft theme, so color changes are previewed everywhere
     LauncherTheme(drafts.theme) {
         SettingsScaffold(
@@ -243,7 +298,7 @@ private fun StyleSettingsScaffold(
                     LocalListStyle provides drafts.style,
                     LocalLayoutDirection provides direction
                 ) {
-                    StylePreview(previewGroup)
+                    preview()
                 }
             }
             content()
@@ -275,17 +330,19 @@ private fun LazyListScope.fontChoices(
     selected: FontChoice,
     onSelect: (FontChoice) -> Unit,
     onDelete: (fileName: String) -> Unit,
-    onAdd: () -> Unit
+    onAdd: () -> Unit,
+    /** Keeps item keys unique when a screen has several font lists. */
+    keyPrefix: String = ""
 ) {
     ListFont.entries.forEach { font ->
         val choice = FontChoice.BuiltIn(font)
-        item(key = "font_${choice.id}") {
+        item(key = "${keyPrefix}font_${choice.id}") {
             ChoiceRow(font.label, selected == choice, choice.fontFamily) { onSelect(choice) }
         }
     }
     fontFiles.forEach { fileName ->
         val choice = FontChoice.File(fileName)
-        item(key = "font_${choice.id}") {
+        item(key = "${keyPrefix}font_${choice.id}") {
             ChoiceRow(
                 label = fileName.substringBeforeLast('.'),
                 selected = selected == choice,
@@ -298,7 +355,7 @@ private fun LazyListScope.fontChoices(
             ) { onSelect(choice) }
         }
     }
-    item(key = "add_font") {
+    item(key = "${keyPrefix}add_font") {
         SettingsMenuItem(Icons.Default.Add, "Add font file (.ttf, .otf)", onAdd)
     }
 }
@@ -456,18 +513,35 @@ private fun ColorSlider(
     }
 }
 
+/** Frame of the style previews. */
+@Composable
+private fun Modifier.previewFrame(): Modifier {
+    val shape = RoundedCornerShape(12.dp)
+    return fillMaxWidth()
+        .padding(16.dp)
+        .background(LocalLauncherColors.current.listBackground, shape)
+        .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+        .padding(vertical = 8.dp)
+}
+
+/** The home screen clock, drawn with [LocalListStyle]. */
+@Composable
+private fun ClockPreview() {
+    Box(Modifier.previewFrame()) {
+        HomeClock(onLongClick = {}, interactive = false)
+    }
+}
+
 /** A few rows of the real app list and a piece of the alphabet, drawn with [LocalListStyle]. */
 @Composable
-private fun StylePreview(group: Pair<String, List<LauncherItem>>?) {
+private fun AppListPreview(viewModel: LauncherViewModel) {
+    val alphabeticalItems by viewModel.alphabeticalItems.collectAsStateWithLifecycle()
+    val group = remember(alphabeticalItems) {
+        groupByLetter(alphabeticalItems) { it.label }.firstOrNull()?.let { [letter, items] -> letter to items.take(3) }
+    }
     val style = LocalListStyle.current
-    val shape = RoundedCornerShape(12.dp)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp)
-            .background(LocalLauncherColors.current.listBackground, shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .padding(vertical = 8.dp),
+        modifier = Modifier.previewFrame(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -503,9 +577,14 @@ private fun StylePreview(group: Pair<String, List<LauncherItem>>?) {
 }
 
 @Composable
-private fun ScaleSlider(label: String, value: Float, onValueChange: (Float) -> Unit) =
+private fun ScaleSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float> = ListStyle.ScaleRange,
     // 5% steps: 75%...150% is 15 intervals, i.e. 14 steps between the ends
-    PercentSlider(label, value, ListStyle.ScaleRange, steps = 14, onValueChange = onValueChange)
+    steps: Int = 14,
+    onValueChange: (Float) -> Unit
+) = PercentSlider(label, value, range, steps = steps, onValueChange = onValueChange)
 
 @Composable
 private fun PercentSlider(

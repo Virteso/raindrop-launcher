@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.infesto.raindrop.data.models.AppFolder
+import com.infesto.raindrop.data.models.DateStyle
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.FontChoice
 import com.infesto.raindrop.data.models.IconShape
@@ -36,6 +37,7 @@ class SettingsRepository(private val context: Context) {
     private val showFavoriteLabelsKey = booleanPreferencesKey("home_show_labels")
     /** Whether the alphabet is drawn on the home screen (it stays usable when hidden). */
     private val showHomeIndexKey = booleanPreferencesKey("home_show_index")
+    private val showHomeClockKey = booleanPreferencesKey("home_show_clock")
 
     // Each folder is stored as plain keys: its id in folderIdsKey, plus a name key and an app list
     private val folderIdsKey = stringSetPreferencesKey("folder_ids")
@@ -49,6 +51,12 @@ class SettingsRepository(private val context: Context) {
     private val mirroredKey = booleanPreferencesKey("list_mirrored")
     private val appScaleKey = floatPreferencesKey("app_scale")
     private val indexScaleKey = floatPreferencesKey("index_scale")
+    private val clockFontKey = stringPreferencesKey("clock_font")
+    private val clockScaleKey = floatPreferencesKey("clock_scale")
+    private val showDateKey = booleanPreferencesKey("clock_show_date")
+    private val dateFormatKey = stringPreferencesKey("date_format")
+    private val dateFontKey = stringPreferencesKey("date_font")
+    private val dateScaleKey = floatPreferencesKey("date_scale")
 
     // Theme
     private val themeColorKey = stringPreferencesKey("theme_color")
@@ -74,6 +82,7 @@ class SettingsRepository(private val context: Context) {
     val homeSideInsetFlow: Flow<Float> = data.map { it[homeSideInsetKey] ?: 0f }
     val showFavoriteLabelsFlow: Flow<Boolean> = data.map { it[showFavoriteLabelsKey] ?: true }
     val showHomeIndexFlow: Flow<Boolean> = data.map { it[showHomeIndexKey] ?: true }
+    val showHomeClockFlow: Flow<Boolean> = data.map { it[showHomeClockKey] ?: false }
     val listStyleFlow: Flow<ListStyle> = data.map { prefs ->
         ListStyle(
             appFont = FontChoice.fromId(prefs[listFontKey]),
@@ -82,7 +91,14 @@ class SettingsRepository(private val context: Context) {
             appScale = prefs[appScaleKey] ?: 1f,
             indexScale = prefs[indexScaleKey] ?: 1f,
             iconShape = IconShape.entries.firstOrNull { it.name == prefs[iconShapeKey] } ?: IconShape.SYSTEM,
-            mirrored = prefs[mirroredKey] ?: false
+            mirrored = prefs[mirroredKey] ?: false,
+            clockFont = FontChoice.fromId(prefs[clockFontKey]),
+            clockScale = prefs[clockScaleKey] ?: 1f,
+            showDate = prefs[showDateKey] ?: true,
+            dateFormat = DateStyle.entries.firstOrNull { it.name == prefs[dateFormatKey] } ?: DateStyle.TEXT,
+            // Until set separately, the date uses the clock font (they used to share one)
+            dateFont = FontChoice.fromId(prefs[dateFontKey] ?: prefs[clockFontKey]),
+            dateScale = prefs[dateScaleKey] ?: 1f
         )
     }
     val themeFlow: Flow<ThemeSettings> = data.map { prefs ->
@@ -109,6 +125,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setHomeSideInset(dp: Float) = set(homeSideInsetKey, dp)
     suspend fun setShowFavoriteLabels(show: Boolean) = set(showFavoriteLabelsKey, show)
     suspend fun setShowHomeIndex(show: Boolean) = set(showHomeIndexKey, show)
+    suspend fun setShowHomeClock(show: Boolean) = set(showHomeClockKey, show)
 
     suspend fun setListStyle(style: ListStyle) {
         context.dataStore.edit {
@@ -118,6 +135,12 @@ class SettingsRepository(private val context: Context) {
             it[indexScaleKey] = style.indexScale
             it[iconShapeKey] = style.iconShape.name
             it[mirroredKey] = style.mirrored
+            it[clockFontKey] = style.clockFont.id
+            it[clockScaleKey] = style.clockScale
+            it[showDateKey] = style.showDate
+            it[dateFormatKey] = style.dateFormat.name
+            it[dateFontKey] = style.dateFont.id
+            it[dateScaleKey] = style.dateScale
         }
     }
 
@@ -139,7 +162,7 @@ class SettingsRepository(private val context: Context) {
     /** Switches back to the default font wherever [fileName] is chosen (e.g. it was deleted). */
     suspend fun clearFontIfChosen(fileName: String) {
         context.dataStore.edit { prefs ->
-            listOf(listFontKey, indexFontKey).forEach { key ->
+            listOf(listFontKey, indexFontKey, clockFontKey, dateFontKey).forEach { key ->
                 if (prefs[key] == FontChoice.File(fileName).id) prefs[key] = FontChoice.Default.id
             }
         }

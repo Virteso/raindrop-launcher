@@ -45,10 +45,12 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
     val listStyle by viewModel.listStyle.collectAsStateWithLifecycle()
     val savedShowLabels by viewModel.showFavoriteLabels.collectAsStateWithLifecycle()
     val savedShowIndex by viewModel.showHomeIndex.collectAsStateWithLifecycle()
+    val savedShowClock by viewModel.showHomeClock.collectAsStateWithLifecycle()
     // Drafts: shown in the preview, only saved when accepted. The position is edited on the home screen itself.
     var showLabels by remember(savedShowLabels) { mutableStateOf(savedShowLabels) }
     var showIndex by remember(savedShowIndex) { mutableStateOf(savedShowIndex) }
-    val changed = showLabels != savedShowLabels || showIndex != savedShowIndex
+    var showClock by remember(savedShowClock) { mutableStateOf(savedShowClock) }
+    val changed = showLabels != savedShowLabels || showIndex != savedShowIndex || showClock != savedShowClock
     val favoriteItems by viewModel.favoriteItems.collectAsStateWithLifecycle()
     val alphabeticalItems by viewModel.alphabeticalItems.collectAsStateWithLifecycle()
     val indexLetters = remember(alphabeticalItems) {
@@ -70,6 +72,7 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
                     FilledTonalIconButton(onClick = {
                         showLabels = savedShowLabels
                         showIndex = savedShowIndex
+                        showClock = savedShowClock
                     }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Reset changes")
                     }
@@ -78,6 +81,7 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
                 FilledIconButton(onClick = {
                     viewModel.setShowFavoriteLabels(showLabels)
                     viewModel.setShowHomeIndex(showIndex)
+                    viewModel.setShowHomeClock(showClock)
                     viewModel.setLauncherState(LauncherState.MAIN)
                 }) {
                     Icon(Icons.Default.Check, contentDescription = "Accept")
@@ -95,6 +99,7 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
                     sideInset = savedSideInset,
                     showLabels = showLabels,
                     showIndex = showIndex,
+                    showClock = showClock,
                     modifier = Modifier.fillMaxWidth(0.45f)
                 )
             }
@@ -107,6 +112,8 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
         }
         item { SwitchRow("Show favorite app names", showLabels) { showLabels = it } }
         item { SwitchRow("Show alphabet on home screen", showIndex) { showIndex = it } }
+        // Its font and size are in Settings > Clock, with the other style settings
+        item { SwitchRow("Show clock", showClock) { showClock = it } }
         item {
             SettingsMenuItem(Icons.Default.Favorite, "Manage Favorites") {
                 viewModel.setLauncherState(LauncherState.MANAGE_FAVORITES)
@@ -142,6 +149,7 @@ private fun HomePreview(
     sideInset: Float,
     showLabels: Boolean,
     showIndex: Boolean,
+    showClock: Boolean,
     modifier: Modifier = Modifier
 ) {
     val screenSize = LocalWindowInfo.current.containerSize
@@ -166,7 +174,8 @@ private fun HomePreview(
                     onFolderClick = {},
                     onFolderLongClick = {},
                     onBackgroundLongPress = {},
-                    showLabels = showLabels
+                    showLabels = showLabels,
+                    showClock = showClock
                 )
                 SideIndex(
                     letters = indexLetters,

@@ -53,6 +53,8 @@ fun FavoritesHome(
     onBackgroundLongPress: () -> Unit,
     modifier: Modifier = Modifier,
     showLabels: Boolean = true,
+    /** A clock just above the favorites (it moves with them). */
+    showClock: Boolean = false,
     edit: FavoritesPositionEdit? = null
 ) {
     // Measure the screen first: fillMaxHeight(fraction) doesn't work inside a scrolling column
@@ -70,7 +72,17 @@ fun FavoritesHome(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 16.dp)
         ) {
-            Spacer(Modifier.height(topSpace))
+            // The clock sits at the bottom of the space above the favorites. If it doesn't fit
+            // below the status bar, the space grows instead of cutting the clock off.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = topSpace)
+                    .windowInsetsPadding(WindowInsets.statusBars),
+                contentAlignment = Alignment.BottomStart
+            ) {
+                if (showClock) HomeClock(onLongClick = onBackgroundLongPress, modifier = Modifier.padding(bottom = 8.dp))
+            }
             if (edit != null) {
                 // Zero-height slot on the spacer/favorites boundary: the bar is centred on that line
                 // and overlaps without taking space, so the favorites don't move when editing starts

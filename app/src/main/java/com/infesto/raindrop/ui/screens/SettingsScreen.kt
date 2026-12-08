@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.AccountBox
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
@@ -49,6 +50,11 @@ fun SettingsScreen(viewModel: LauncherViewModel) {
         item {
             SettingsMenuItem(Icons.Default.AccountBox, "Apps") {
                 viewModel.setLauncherState(LauncherState.APP_SETTINGS)
+            }
+        }
+        item {
+            SettingsMenuItem(Icons.Default.DateRange, "Clock") {
+                viewModel.setLauncherState(LauncherState.CLOCK_SETTINGS)
             }
         }
     }

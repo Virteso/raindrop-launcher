@@ -35,6 +35,19 @@ sealed interface FontChoice {
     }
 }
 
+/**
+ * Date format of the home screen clock. [localized] patterns are skeletons that are ordered and
+ * spelled for the user's locale; the others are used as they are.
+ */
+enum class DateStyle(val pattern: String, val localized: Boolean) {
+    TEXT("EEEEMMMMd", true),
+    SHORT_TEXT("EEEMMMd", true),
+    DOTS("dd.MM.yyyy", false),
+    SLASHES("dd/MM/yyyy", false),
+    US_SLASHES("MM/dd/yyyy", false),
+    ISO("yyyy-MM-dd", false)
+}
+
 /** Shape app icons are cut to. Only applies to adaptive icons; legacy icons are shown as they are. */
 enum class IconShape(val label: String) {
     SYSTEM("System"),
@@ -54,10 +67,20 @@ data class ListStyle(
     val indexScale: Float = 1f,
     val iconShape: IconShape = IconShape.SYSTEM,
     /** Alphabet on the left and app icons on the right. */
-    val mirrored: Boolean = false
+    val mirrored: Boolean = false,
+    /** The home screen clock. */
+    val clockFont: FontChoice = FontChoice.Default,
+    /** Multiplier for the home screen clock's time. */
+    val clockScale: Float = 1f,
+    /** Date under the clock. */
+    val showDate: Boolean = true,
+    val dateFormat: DateStyle = DateStyle.TEXT,
+    val dateFont: FontChoice = FontChoice.Default,
+    val dateScale: Float = 1f
 ) {
     companion object {
         val ScaleRange = 0.75f..1.5f
+        val ClockScaleRange = 0.5f..2f
     }
 }
 

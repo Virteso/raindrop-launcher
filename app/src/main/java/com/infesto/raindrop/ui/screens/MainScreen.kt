@@ -81,6 +81,7 @@ fun MainScreen(
     val savedSideInset by viewModel.homeSideInset.collectAsStateWithLifecycle()
     val showFavoriteLabels by viewModel.showFavoriteLabels.collectAsStateWithLifecycle()
     val showHomeIndex by viewModel.showHomeIndex.collectAsStateWithLifecycle()
+    val showHomeClock by viewModel.showHomeClock.collectAsStateWithLifecycle()
 
     val searchItems = remember(filteredSearchApps) { filteredSearchApps.map { LauncherItem.App(it) } }
     val appsByPackage = remember(allApps) { allApps.associateBy { it.packageName } }
@@ -322,6 +323,7 @@ fun MainScreen(
                             onFolderLongClick = onFolderLongClick,
                             onBackgroundLongPress = { if (draftPosition == null) showHomeMenu = true },
                             showLabels = showFavoriteLabels,
+                            showClock = showHomeClock,
                             edit = draftPosition?.let { draft ->
                                 FavoritesPositionEdit(
                                     onMoveBy = { dx, dy ->

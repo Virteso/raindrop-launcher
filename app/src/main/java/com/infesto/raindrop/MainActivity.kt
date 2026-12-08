@@ -26,6 +26,7 @@ import com.infesto.raindrop.ui.components.DefaultLauncherDialog
 import com.infesto.raindrop.ui.components.LocalListStyle
 import com.infesto.raindrop.ui.screens.AlphabetSettingsScreen
 import com.infesto.raindrop.ui.screens.AppSettingsScreen
+import com.infesto.raindrop.ui.screens.ClockSettingsScreen
 import com.infesto.raindrop.ui.screens.ThemeSettingsScreen
 import com.infesto.raindrop.ui.screens.HomeSettingsScreen
 import com.infesto.raindrop.ui.screens.MainScreen
@@ -171,7 +172,7 @@ fun LauncherApp(
         viewModel.setLauncherState(
             when (state) {
                 LauncherState.MANAGE_FAVORITES, LauncherState.MANAGE_HIDDEN, LauncherState.THEME_SETTINGS,
-                LauncherState.ALPHABET_SETTINGS, LauncherState.APP_SETTINGS ->
+                LauncherState.ALPHABET_SETTINGS, LauncherState.APP_SETTINGS, LauncherState.CLOCK_SETTINGS ->
                     LauncherState.SETTINGS
                 else -> LauncherState.MAIN
             }
@@ -189,6 +190,7 @@ fun LauncherApp(
             LauncherState.THEME_SETTINGS -> ThemeSettingsScreen(viewModel = viewModel)
             LauncherState.ALPHABET_SETTINGS -> AlphabetSettingsScreen(viewModel = viewModel)
             LauncherState.APP_SETTINGS -> AppSettingsScreen(viewModel = viewModel)
+            LauncherState.CLOCK_SETTINGS -> ClockSettingsScreen(viewModel = viewModel)
             LauncherState.MANAGE_FAVORITES -> ManageFavoritesScreen(viewModel = viewModel)
             LauncherState.MANAGE_HIDDEN -> ManageHiddenScreen(viewModel = viewModel)
             else -> {

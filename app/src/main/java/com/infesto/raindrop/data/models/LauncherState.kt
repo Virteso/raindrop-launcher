@@ -9,6 +9,7 @@ enum class LauncherState {
     THEME_SETTINGS,    // Colors and background darkening
     ALPHABET_SETTINGS, // Alphabet scroll bar and letter headers: font and size
     APP_SETTINGS,      // App rows: font, size and icon shape
+    CLOCK_SETTINGS,    // Home screen clock: font and size
     MANAGE_FAVORITES, // Reorder and toggle favorites
     MANAGE_HIDDEN     // Toggle hidden apps
 }

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.infesto.raindrop.data.models.AppFolder
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.FontChoice
+import com.infesto.raindrop.data.models.IconShape
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.ThemeColor
 import com.infesto.raindrop.data.models.ThemeSettings
@@ -38,8 +39,10 @@ class SettingsRepository(private val context: Context) {
     private fun folderNameKey(id: String) = stringPreferencesKey("folder_name_$id")
     private fun folderAppsKey(id: String) = stringPreferencesKey("folder_apps_$id")
 
-    // List style. The font is a FontChoice id: a built-in font name or "file:<name>"
-    private val listFontKey = stringPreferencesKey("list_font")
+    // List style. Fonts are FontChoice ids: a built-in font name or "file:<name>"
+    private val listFontKey = stringPreferencesKey("list_font") // app names
+    private val indexFontKey = stringPreferencesKey("index_font")
+    private val iconShapeKey = stringPreferencesKey("icon_shape")
     private val appScaleKey = floatPreferencesKey("app_scale")
     private val indexScaleKey = floatPreferencesKey("index_scale")
 
@@ -66,9 +69,12 @@ class SettingsRepository(private val context: Context) {
     val showHomeIndexFlow: Flow<Boolean> = data.map { it[showHomeIndexKey] ?: true }
     val listStyleFlow: Flow<ListStyle> = data.map { prefs ->
         ListStyle(
-            font = FontChoice.fromId(prefs[listFontKey]),
+            appFont = FontChoice.fromId(prefs[listFontKey]),
+            // Until set separately, the alphabet uses the app font (there used to be only one)
+            indexFont = FontChoice.fromId(prefs[indexFontKey] ?: prefs[listFontKey]),
             appScale = prefs[appScaleKey] ?: 1f,
-            indexScale = prefs[indexScaleKey] ?: 1f
+            indexScale = prefs[indexScaleKey] ?: 1f,
+            iconShape = IconShape.entries.firstOrNull { it.name == prefs[iconShapeKey] } ?: IconShape.SYSTEM
         )
     }
     val themeFlow: Flow<ThemeSettings> = data.map { prefs ->
@@ -95,9 +101,11 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setListStyle(style: ListStyle) {
         context.dataStore.edit {
-            it[listFontKey] = style.font.id
+            it[listFontKey] = style.appFont.id
+            it[indexFontKey] = style.indexFont.id
             it[appScaleKey] = style.appScale
             it[indexScaleKey] = style.indexScale
+            it[iconShapeKey] = style.iconShape.name
         }
     }
 
@@ -115,10 +123,12 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[savedColorsKey] = transform(it.list(savedColorsKey)).joinToString(",") }
     }
 
-    /** Switches back to the default font if [fileName] is the chosen one (e.g. it was deleted). */
+    /** Switches back to the default font wherever [fileName] is chosen (e.g. it was deleted). */
     suspend fun clearFontIfChosen(fileName: String) {
-        context.dataStore.edit {
-            if (it[listFontKey] == FontChoice.File(fileName).id) it[listFontKey] = FontChoice.Default.id
+        context.dataStore.edit { prefs ->
+            listOf(listFontKey, indexFontKey).forEach { key ->
+                if (prefs[key] == FontChoice.File(fileName).id) prefs[key] = FontChoice.Default.id
+            }
         }
     }
 

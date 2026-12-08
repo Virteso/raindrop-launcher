@@ -4,7 +4,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -12,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,7 +26,7 @@ fun AppItem(
     showLabel: Boolean = true
 ) {
     ListRow(app.label.takeIf { showLabel }, onClick, onLongClick, modifier) {
-        app.icon?.let { AppIconImage(it, Modifier.fillMaxSize()) }
+        AppIconImage(app, Modifier.fillMaxSize())
     }
 }
 
@@ -49,7 +47,7 @@ fun FolderItem(
 @Composable
 fun AppCheckRow(app: AppInfo, checked: Boolean, onToggle: () -> Unit) {
     ListRow(app.label, onToggle, null, trailing = { Checkbox(checked, { onToggle() }) }) {
-        app.icon?.let { AppIconImage(it, Modifier.size(32.dp)) }
+        AppIconImage(app, Modifier.size(32.dp))
     }
 }
 
@@ -80,7 +78,7 @@ fun ListRow(
             Text(
                 text = label,
                 fontSize = 16.sp * scale,
-                fontFamily = style.font.fontFamily,
+                fontFamily = style.appFont.fontFamily,
                 // Long names are cut to one line instead of growing the row
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -92,20 +90,27 @@ fun ListRow(
     }
 }
 
+/** The app's icon; adaptive icons are cut to the [IconShape][com.infesto.raindrop.data.models.IconShape] from [LocalListStyle]. */
 @Composable
-fun AppIconImage(bitmap: ImageBitmap, modifier: Modifier = Modifier) {
-    Image(bitmap = bitmap, contentDescription = null, modifier = modifier)
+fun AppIconImage(app: AppInfo, modifier: Modifier = Modifier) {
+    val icon = app.icon ?: return
+    val shape = LocalListStyle.current.iconShape.shape
+    Image(
+        bitmap = icon,
+        contentDescription = null,
+        modifier = if (app.adaptiveIcon) modifier.clip(shape) else modifier
+    )
 }
 
 /**
- * A rounded tile showing up to the first four app icons of a folder in a 2x2 grid.
+ * A tile in the chosen icon shape showing up to the first four app icons of a folder in a 2x2 grid.
  */
 @Composable
 fun FolderIcon(apps: List<AppInfo>, modifier: Modifier = Modifier) {
     val previews = apps.take(4)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(LocalListStyle.current.iconShape.shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
             .padding(3.dp),
         contentAlignment = Alignment.Center
@@ -115,10 +120,7 @@ fun FolderIcon(apps: List<AppInfo>, modifier: Modifier = Modifier) {
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     for (col in 0 until 2) {
                         Box(modifier = Modifier.size(12.dp)) {
-                            val icon = previews.getOrNull(row * 2 + col)?.icon
-                            if (icon != null) {
-                                AppIconImage(icon, Modifier.fillMaxSize())
-                            }
+                            previews.getOrNull(row * 2 + col)?.let { AppIconImage(it, Modifier.fillMaxSize()) }
                         }
                     }
                 }

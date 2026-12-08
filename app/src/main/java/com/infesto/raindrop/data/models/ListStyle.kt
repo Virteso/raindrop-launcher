@@ -35,13 +35,24 @@ sealed interface FontChoice {
     }
 }
 
+/** Shape app icons are cut to. Only applies to adaptive icons; legacy icons are shown as they are. */
+enum class IconShape(val label: String) {
+    SYSTEM("System"),
+    SQUIRCLE("Squircle"),
+    ROUNDED_SQUARE("Rounded square")
+}
+
 /** User-chosen look of the app list (also favorites and search results) and the alphabet index. */
 data class ListStyle(
-    val font: FontChoice = FontChoice.Default,
+    /** App names. */
+    val appFont: FontChoice = FontChoice.Default,
+    /** The alphabet scroll bar and the letter headers in the app list. */
+    val indexFont: FontChoice = FontChoice.Default,
     /** Multiplier for app rows: icon, label and letter headers. */
     val appScale: Float = 1f,
     /** Multiplier for the alphabet index letters. */
-    val indexScale: Float = 1f
+    val indexScale: Float = 1f,
+    val iconShape: IconShape = IconShape.SYSTEM
 ) {
     companion object {
         val ScaleRange = 0.75f..1.5f

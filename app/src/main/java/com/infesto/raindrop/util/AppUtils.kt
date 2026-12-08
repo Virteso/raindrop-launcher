@@ -2,9 +2,13 @@ package com.infesto.raindrop.util
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import com.infesto.raindrop.data.models.AppInfo
 
@@ -21,10 +25,28 @@ fun getInstalledApps(context: Context): List<AppInfo> {
         .distinctBy { it.activityInfo.packageName }
         .map {
             // Rendered once here (off the main thread) rather than every time a row is composed
-            val icon = it.loadIcon(pm).toBitmap().asImageBitmap()
-            AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName, icon)
+            val drawable = it.loadIcon(pm)
+            val adaptive = drawable is AdaptiveIconDrawable
+            val bitmap = if (drawable is AdaptiveIconDrawable) drawable.toUnmaskedBitmap() else drawable.toBitmap()
+            AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName, bitmap.asImageBitmap(), adaptive)
         }
         .sortedBy { it.label.lowercase() }
+}
+
+/**
+ * Draws the icon's layers without the system mask (a full square), so it can be cut to any shape.
+ * The layers are 1.5x the visible icon (108dp vs 72dp), centered, so they overhang by a quarter.
+ */
+private fun AdaptiveIconDrawable.toUnmaskedBitmap(): Bitmap {
+    val size = intrinsicWidth.coerceAtLeast(1)
+    val bitmap = createBitmap(size, size)
+    val canvas = Canvas(bitmap)
+    val overhang = size / 4
+    listOfNotNull(background, foreground).forEach { layer ->
+        layer.setBounds(-overhang, -overhang, size + overhang, size + overhang)
+        layer.draw(canvas)
+    }
+    return bitmap
 }
 
 /** Opens the system settings page for [packageName]. */

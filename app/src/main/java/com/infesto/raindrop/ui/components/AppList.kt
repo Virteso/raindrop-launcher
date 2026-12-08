@@ -79,7 +79,7 @@ fun AppList(
     val letterAlpha = rememberLetterAlpha(activeLetter)
     val style = LocalListStyle.current
     val headerTextStyle = MaterialTheme.typography.titleMedium.let {
-        it.copy(fontSize = it.fontSize * style.appScale, fontFamily = style.font.fontFamily)
+        it.copy(fontSize = it.fontSize * style.appScale, fontFamily = style.indexFont.fontFamily)
     }
 
     LazyColumn(

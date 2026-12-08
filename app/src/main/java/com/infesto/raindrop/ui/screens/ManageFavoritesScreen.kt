@@ -58,7 +58,7 @@ fun ManageFavoritesScreen(viewModel: LauncherViewModel) {
                         if (folder != null) {
                             FolderIcon(folder.packageNames.mapNotNull { appsByPackage[it] }, Modifier.size(32.dp))
                         } else {
-                            app?.icon?.let { AppIconImage(it, Modifier.size(32.dp)) }
+                            app?.let { AppIconImage(it, Modifier.size(32.dp)) }
                         }
                     },
                     onRemove = { viewModel.toggleFavoriteInManager(entry) },

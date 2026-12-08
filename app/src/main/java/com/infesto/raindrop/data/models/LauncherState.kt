@@ -6,7 +6,9 @@ enum class LauncherState {
     SEARCH,           // Shows search bar and 5 results
     SETTINGS,         // Main settings menu
     HOME_SETTINGS,    // Home screen settings
-    APPEARANCE,       // Font and sizes of the app list and alphabet
+    THEME_SETTINGS,    // Colors and background darkening
+    ALPHABET_SETTINGS, // Alphabet scroll bar and letter headers: font and size
+    APP_SETTINGS,      // App rows: font, size and icon shape
     MANAGE_FAVORITES, // Reorder and toggle favorites
     MANAGE_HIDDEN     // Toggle hidden apps
 }

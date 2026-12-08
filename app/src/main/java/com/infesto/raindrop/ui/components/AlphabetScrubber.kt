@@ -115,7 +115,7 @@ fun SideIndex(
                 Text(
                     text = letter,
                     fontSize = 32.sp,
-                    fontFamily = LocalListStyle.current.font.fontFamily,
+                    fontFamily = LocalListStyle.current.indexFont.fontFamily,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
@@ -131,7 +131,7 @@ internal fun IndexLetter(letter: String, isActive: Boolean) {
     Text(
         text = letter,
         fontSize = (if (isActive) 16.sp else 11.sp) * style.indexScale,
-        fontFamily = style.font.fontFamily,
+        fontFamily = style.indexFont.fontFamily,
         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
         color = if (isActive) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)

@@ -21,7 +21,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.ui.components.DefaultLauncherDialog
 import com.infesto.raindrop.ui.components.LocalListStyle
-import com.infesto.raindrop.ui.screens.AppearanceScreen
+import com.infesto.raindrop.ui.screens.AlphabetSettingsScreen
+import com.infesto.raindrop.ui.screens.AppSettingsScreen
+import com.infesto.raindrop.ui.screens.ThemeSettingsScreen
 import com.infesto.raindrop.ui.screens.HomeSettingsScreen
 import com.infesto.raindrop.ui.screens.MainScreen
 import com.infesto.raindrop.ui.screens.ManageFavoritesScreen
@@ -143,7 +145,8 @@ fun LauncherApp(
     BackHandler(enabled = state != LauncherState.MAIN) {
         viewModel.setLauncherState(
             when (state) {
-                LauncherState.MANAGE_FAVORITES, LauncherState.MANAGE_HIDDEN, LauncherState.APPEARANCE ->
+                LauncherState.MANAGE_FAVORITES, LauncherState.MANAGE_HIDDEN, LauncherState.THEME_SETTINGS,
+                LauncherState.ALPHABET_SETTINGS, LauncherState.APP_SETTINGS ->
                     LauncherState.SETTINGS
                 else -> LauncherState.MAIN
             }
@@ -158,7 +161,9 @@ fun LauncherApp(
         when (state) {
             LauncherState.SETTINGS -> SettingsScreen(viewModel = viewModel)
             LauncherState.HOME_SETTINGS -> HomeSettingsScreen(viewModel = viewModel)
-            LauncherState.APPEARANCE -> AppearanceScreen(viewModel = viewModel)
+            LauncherState.THEME_SETTINGS -> ThemeSettingsScreen(viewModel = viewModel)
+            LauncherState.ALPHABET_SETTINGS -> AlphabetSettingsScreen(viewModel = viewModel)
+            LauncherState.APP_SETTINGS -> AppSettingsScreen(viewModel = viewModel)
             LauncherState.MANAGE_FAVORITES -> ManageFavoritesScreen(viewModel = viewModel)
             LauncherState.MANAGE_HIDDEN -> ManageHiddenScreen(viewModel = viewModel)
             else -> {

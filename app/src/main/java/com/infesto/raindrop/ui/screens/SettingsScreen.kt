@@ -7,7 +7,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,8 +37,18 @@ fun SettingsScreen(viewModel: LauncherViewModel) {
             }
         }
         item {
-            SettingsMenuItem(Icons.Default.Edit, "Appearance") {
-                viewModel.setLauncherState(LauncherState.APPEARANCE)
+            SettingsMenuItem(Icons.Default.Edit, "Theme") {
+                viewModel.setLauncherState(LauncherState.THEME_SETTINGS)
+            }
+        }
+        item {
+            SettingsMenuItem(Icons.Default.Menu, "Alphabet") {
+                viewModel.setLauncherState(LauncherState.ALPHABET_SETTINGS)
+            }
+        }
+        item {
+            SettingsMenuItem(Icons.Default.AccountBox, "Apps") {
+                viewModel.setLauncherState(LauncherState.APP_SETTINGS)
             }
         }
     }

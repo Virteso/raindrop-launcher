@@ -19,6 +19,7 @@ import com.infesto.raindrop.ui.theme.hslToHex
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infesto.raindrop.data.models.FontChoice
+import com.infesto.raindrop.data.models.IconShape
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.data.models.ListFont
@@ -52,37 +54,149 @@ import com.infesto.raindrop.ui.components.groupByLetter
 import com.infesto.raindrop.viewmodel.LauncherViewModel
 import kotlin.math.roundToInt
 
-/**
- * Theme, colors, font and sizes. Changes are previewed (the whole screen uses the draft theme) and
- * only saved when accepted.
+/*
+ * Look settings, split into Theme, Alphabet and Apps screens. Each shows a live preview of the app
+ * list and only saves its changes when accepted.
  */
+
+/** Colors and the darkened background. */
 @Composable
-fun AppearanceScreen(viewModel: LauncherViewModel) {
-    val context = LocalContext.current
-    val saved by viewModel.listStyle.collectAsStateWithLifecycle()
-    val savedTheme by viewModel.theme.collectAsStateWithLifecycle()
-    val fontFiles by viewModel.fontFiles.collectAsStateWithLifecycle()
+fun ThemeSettingsScreen(viewModel: LauncherViewModel) {
+    val drafts = rememberStyleDrafts(viewModel)
     val savedColors by viewModel.savedColors.collectAsStateWithLifecycle()
-    var draft by remember(saved) { mutableStateOf(saved) }
-    var themeDraft by remember(savedTheme) { mutableStateOf(savedTheme) }
-    val changed = draft != saved || themeDraft != savedTheme
+
+    StyleSettingsScaffold(viewModel, "Theme", drafts) {
+        item { SectionTitle("Color") }
+        ThemeColor.entries
+            .filter { it != ThemeColor.WALLPAPER || supportsWallpaperColors }
+            .forEach { color ->
+                item(key = "color_$color") {
+                    ChoiceRow(color.label, drafts.theme.color == color) {
+                        drafts.theme = drafts.theme.copy(color = color)
+                    }
+                }
+            }
+        if (drafts.theme.color == ThemeColor.CUSTOM) {
+            item(key = "color_picker") {
+                ColorPicker(
+                    theme = drafts.theme,
+                    savedColors = savedColors,
+                    onColorChange = { h, s, l ->
+                        drafts.theme = drafts.theme.copy(hue = h, saturation = s, lightness = l)
+                    },
+                    onSaveColor = viewModel::saveColor,
+                    onRemoveSavedColor = viewModel::removeSavedColor
+                )
+            }
+        }
+        item(key = "list_background") {
+            PercentSlider(
+                label = "Darken background (app list & settings)",
+                value = drafts.theme.listBackground,
+                range = ThemeSettings.ListBackgroundRange,
+                offText = "Off",
+                // 5% steps: 0..90% is 18 intervals
+                steps = 17
+            ) { drafts.theme = drafts.theme.copy(listBackground = it) }
+        }
+    }
+}
+
+/** The alphabet scroll bar and the app list's letter headers. */
+@Composable
+fun AlphabetSettingsScreen(viewModel: LauncherViewModel) {
+    val drafts = rememberStyleDrafts(viewModel)
+    val fontFiles by viewModel.fontFiles.collectAsStateWithLifecycle()
+    val setFont: (FontChoice) -> Unit = { drafts.style = drafts.style.copy(indexFont = it) }
+    val pickFont = rememberFontPicker(viewModel, setFont)
+
+    StyleSettingsScaffold(viewModel, "Alphabet", drafts) {
+        item {
+            ScaleSlider("Alphabet size", drafts.style.indexScale) {
+                drafts.style = drafts.style.copy(indexScale = it)
+            }
+        }
+        item { SectionTitle("Font (alphabet and letter headers)") }
+        fontChoices(fontFiles, drafts.style.indexFont, setFont, { drafts.deleteFont(viewModel, it) }, pickFont)
+    }
+}
+
+/** App rows: size, icon shape and the font of app names. */
+@Composable
+fun AppSettingsScreen(viewModel: LauncherViewModel) {
+    val drafts = rememberStyleDrafts(viewModel)
+    val fontFiles by viewModel.fontFiles.collectAsStateWithLifecycle()
+    val setFont: (FontChoice) -> Unit = { drafts.style = drafts.style.copy(appFont = it) }
+    val pickFont = rememberFontPicker(viewModel, setFont)
+
+    StyleSettingsScaffold(viewModel, "Apps", drafts) {
+        item {
+            ScaleSlider("App size", drafts.style.appScale) { drafts.style = drafts.style.copy(appScale = it) }
+        }
+        item { SectionTitle("Icon shape") }
+        IconShape.entries.forEach { shape ->
+            item(key = "shape_$shape") {
+                ChoiceRow(shape.label, drafts.style.iconShape == shape) {
+                    drafts.style = drafts.style.copy(iconShape = shape)
+                }
+            }
+        }
+        item { SectionTitle("Font (app names)") }
+        fontChoices(fontFiles, drafts.style.appFont, setFont, { drafts.deleteFont(viewModel, it) }, pickFont)
+    }
+}
+
+/** Editable copies of the saved style and theme; shown live, saved only when accepted. */
+private class StyleDrafts(
+    val savedStyle: ListStyle,
+    val savedTheme: ThemeSettings,
+    style: MutableState<ListStyle>,
+    theme: MutableState<ThemeSettings>
+) {
+    var style by style
+    var theme by theme
+    val changed get() = style != savedStyle || theme != savedTheme
+
+    fun reset() {
+        style = savedStyle
+        theme = savedTheme
+    }
+
+    /** Deletes a font file; drafts using it switch to the default font (saved settings do so too). */
+    fun deleteFont(viewModel: LauncherViewModel, fileName: String) {
+        val deleted = FontChoice.File(fileName)
+        if (style.appFont == deleted) style = style.copy(appFont = FontChoice.Default)
+        if (style.indexFont == deleted) style = style.copy(indexFont = FontChoice.Default)
+        viewModel.deleteFont(fileName)
+    }
+}
+
+@Composable
+private fun rememberStyleDrafts(viewModel: LauncherViewModel): StyleDrafts {
+    val savedStyle by viewModel.listStyle.collectAsStateWithLifecycle()
+    val savedTheme by viewModel.theme.collectAsStateWithLifecycle()
+    return remember(savedStyle, savedTheme) {
+        StyleDrafts(savedStyle, savedTheme, mutableStateOf(savedStyle), mutableStateOf(savedTheme))
+    }
+}
+
+/** Settings scaffold with the app list preview on top and reset/accept buttons at the bottom. */
+@Composable
+private fun StyleSettingsScaffold(
+    viewModel: LauncherViewModel,
+    title: String,
+    drafts: StyleDrafts,
+    content: LazyListScope.() -> Unit
+) {
     val alphabeticalItems by viewModel.alphabeticalItems.collectAsStateWithLifecycle()
     val previewGroup = remember(alphabeticalItems) {
         groupByLetter(alphabeticalItems) { it.label }.firstOrNull()?.let { [letter, items] -> letter to items.take(3) }
     }
 
-    val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            viewModel.importFont(uri) { name ->
-                if (name != null) draft = draft.copy(font = FontChoice.File(name))
-                else Toast.makeText(context, "Not a usable font file", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    LauncherTheme(themeDraft) {
+    // The whole screen uses the draft theme, so color changes are previewed everywhere
+    LauncherTheme(drafts.theme) {
         SettingsScaffold(
-            title = "Appearance",
+            title = title,
             // Same layout as the home screen settings: reset on the left, accept on the right
             bottomBar = {
                 Row(
@@ -91,15 +205,15 @@ fun AppearanceScreen(viewModel: LauncherViewModel) {
                         .windowInsetsPadding(WindowInsets.navigationBars)
                         .padding(horizontal = 24.dp, vertical = 16.dp)
                 ) {
-                    if (changed) {
-                        FilledTonalIconButton(onClick = { draft = saved; themeDraft = savedTheme }) {
+                    if (drafts.changed) {
+                        FilledTonalIconButton(onClick = drafts::reset) {
                             Icon(Icons.Default.Refresh, contentDescription = "Reset changes")
                         }
                     }
                     Spacer(Modifier.weight(1f))
                     FilledIconButton(onClick = {
-                        viewModel.setListStyle(draft)
-                        viewModel.setTheme(themeDraft)
+                        viewModel.setListStyle(drafts.style)
+                        viewModel.setTheme(drafts.theme)
                         viewModel.setLauncherState(LauncherState.SETTINGS)
                     }) {
                         Icon(Icons.Default.Check, contentDescription = "Accept")
@@ -108,82 +222,64 @@ fun AppearanceScreen(viewModel: LauncherViewModel) {
             }
         ) {
             item {
-                CompositionLocalProvider(LocalListStyle provides draft) {
+                CompositionLocalProvider(LocalListStyle provides drafts.style) {
                     StylePreview(previewGroup)
                 }
             }
+            content()
+        }
+    }
+}
 
-            item { SectionTitle("Color") }
-            ThemeColor.entries
-                .filter { it != ThemeColor.WALLPAPER || supportsWallpaperColors }
-                .forEach { color ->
-                    item(key = "color_$color") {
-                        ChoiceRow(color.label, themeDraft.color == color) { themeDraft = themeDraft.copy(color = color) }
-                    }
-                }
-            if (themeDraft.color == ThemeColor.CUSTOM) {
-                item(key = "color_picker") {
-                    ColorPicker(
-                        theme = themeDraft,
-                        savedColors = savedColors,
-                        onColorChange = { h, s, l ->
-                            themeDraft = themeDraft.copy(hue = h, saturation = s, lightness = l)
-                        },
-                        onSaveColor = viewModel::saveColor,
-                        onRemoveSavedColor = viewModel::removeSavedColor
-                    )
-                }
-            }
-            item(key = "list_background") {
-                PercentSlider(
-                    label = "Darken background (app list & settings)",
-                    value = themeDraft.listBackground,
-                    range = ThemeSettings.ListBackgroundRange,
-                    offText = "Off",
-                    // 5% steps: 0..90% is 18 intervals
-                    steps = 17
-                ) { themeDraft = themeDraft.copy(listBackground = it) }
-            }
-
-            item { SectionTitle("Size") }
-            item {
-                ScaleSlider("App size", draft.appScale) { draft = draft.copy(appScale = it) }
-            }
-            item {
-                ScaleSlider("Alphabet size", draft.indexScale) { draft = draft.copy(indexScale = it) }
-            }
-
-            item { SectionTitle("Font") }
-            ListFont.entries.forEach { font ->
-                val choice = FontChoice.BuiltIn(font)
-                item(key = "font_${choice.id}") {
-                    ChoiceRow(font.label, draft.font == choice, choice.fontFamily) { draft = draft.copy(font = choice) }
-                }
-            }
-            fontFiles.forEach { fileName ->
-                val choice = FontChoice.File(fileName)
-                item(key = "font_${choice.id}") {
-                    ChoiceRow(
-                        label = fileName.substringBeforeLast('.'),
-                        selected = draft.font == choice,
-                        fontFamily = choice.fontFamily,
-                        trailing = {
-                            IconButton(onClick = {
-                                if (draft.font == choice) draft = draft.copy(font = FontChoice.Default)
-                                viewModel.deleteFont(fileName)
-                            }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete font")
-                            }
-                        }
-                    ) { draft = draft.copy(font = choice) }
-                }
-            }
-            item(key = "add_font") {
-                // Font files have no reliable MIME type across file managers, so allow any file;
-                // importing checks that it really is a font
-                SettingsMenuItem(Icons.Default.Add, "Add font file (.ttf, .otf)") { pickFont.launch(arrayOf("*/*")) }
+/** Opens the file picker and imports the chosen font; [onImported] gets it if it's a usable font. */
+@Composable
+private fun rememberFontPicker(viewModel: LauncherViewModel, onImported: (FontChoice) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val currentOnImported by rememberUpdatedState(onImported)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            viewModel.importFont(uri) { name ->
+                if (name != null) currentOnImported(FontChoice.File(name))
+                else Toast.makeText(context, "Not a usable font file", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+    // Font files have no reliable MIME type across file managers, so allow any file;
+    // importing checks that it really is a font
+    return { launcher.launch(arrayOf("*/*")) }
+}
+
+/** Built-in fonts, the user's font files (deletable) and an "add font" entry, each drawn in its font. */
+private fun LazyListScope.fontChoices(
+    fontFiles: List<String>,
+    selected: FontChoice,
+    onSelect: (FontChoice) -> Unit,
+    onDelete: (fileName: String) -> Unit,
+    onAdd: () -> Unit
+) {
+    ListFont.entries.forEach { font ->
+        val choice = FontChoice.BuiltIn(font)
+        item(key = "font_${choice.id}") {
+            ChoiceRow(font.label, selected == choice, choice.fontFamily) { onSelect(choice) }
+        }
+    }
+    fontFiles.forEach { fileName ->
+        val choice = FontChoice.File(fileName)
+        item(key = "font_${choice.id}") {
+            ChoiceRow(
+                label = fileName.substringBeforeLast('.'),
+                selected = selected == choice,
+                fontFamily = choice.fontFamily,
+                trailing = {
+                    IconButton(onClick = { onDelete(fileName) }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete font")
+                    }
+                }
+            ) { onSelect(choice) }
+        }
+    }
+    item(key = "add_font") {
+        SettingsMenuItem(Icons.Default.Add, "Add font file (.ttf, .otf)", onAdd)
     }
 }
 
@@ -361,7 +457,7 @@ private fun StylePreview(group: Pair<String, List<LauncherItem>>?) {
                     text = group.first,
                     style = headerStyle.copy(
                         fontSize = headerStyle.fontSize * style.appScale,
-                        fontFamily = style.font.fontFamily
+                        fontFamily = style.indexFont.fontFamily
                     ),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier

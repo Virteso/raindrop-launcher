@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.infesto.raindrop.ui.components.LauncherIcons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +39,7 @@ import com.infesto.raindrop.ui.components.LocalListStyle
 import com.infesto.raindrop.ui.components.listStartPadding
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import com.infesto.raindrop.ui.components.SETTINGS_MARK
 import com.infesto.raindrop.ui.components.SideIndex
 import com.infesto.raindrop.ui.components.SideIndexWidth
 import com.infesto.raindrop.ui.components.groupByLetter
@@ -53,10 +56,11 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
     val savedShowClock by viewModel.showHomeClock.collectAsStateWithLifecycle()
     val savedShowMedia by viewModel.showHomeMedia.collectAsStateWithLifecycle()
     // Drafts: shown in the preview, only saved when accepted. The position is edited on the home screen itself.
-    var showLabels by remember(savedShowLabels) { mutableStateOf(savedShowLabels) }
-    var showIndex by remember(savedShowIndex) { mutableStateOf(savedShowIndex) }
-    var showClock by remember(savedShowClock) { mutableStateOf(savedShowClock) }
-    var showMedia by remember(savedShowMedia) { mutableStateOf(savedShowMedia) }
+    // Saveable so they survive a visit to the clock settings.
+    var showLabels by rememberSaveable(savedShowLabels) { mutableStateOf(savedShowLabels) }
+    var showIndex by rememberSaveable(savedShowIndex) { mutableStateOf(savedShowIndex) }
+    var showClock by rememberSaveable(savedShowClock) { mutableStateOf(savedShowClock) }
+    var showMedia by rememberSaveable(savedShowMedia) { mutableStateOf(savedShowMedia) }
     val changed = showLabels != savedShowLabels || showIndex != savedShowIndex || showClock != savedShowClock ||
         showMedia != savedShowMedia
     val context = LocalContext.current
@@ -69,7 +73,7 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
     val favoriteItems by viewModel.favoriteItems.collectAsStateWithLifecycle()
     val alphabeticalItems by viewModel.alphabeticalItems.collectAsStateWithLifecycle()
     val indexLetters = remember(alphabeticalItems) {
-        listOf(FAVORITES_MARK) + groupByLetter(alphabeticalItems) { it.label }.map { it.first }
+        listOf(FAVORITES_MARK) + groupByLetter(alphabeticalItems) { it.label }.map { it.first } + SETTINGS_MARK
     }
 
     SettingsScaffold(
@@ -130,8 +134,12 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
         }
         item { SwitchRow("Show favorite app names", showLabels) { showLabels = it } }
         item { SwitchRow("Show alphabet on home screen", showIndex) { showIndex = it } }
-        // Its font and size are in Settings > Clock, with the other style settings
         item { SwitchRow("Show clock", showClock) { showClock = it } }
+        item {
+            SettingsMenuItem(LauncherIcons.Schedule, "Clock style") {
+                viewModel.openClockSettings(from = LauncherState.HOME_SETTINGS)
+            }
+        }
         item {
             SwitchRow("Show media controls", showMedia) {
                 showMedia = it
@@ -147,7 +155,7 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
             }
         }
         item {
-            SettingsMenuItem(Icons.Default.Favorite, "Manage Favorites") {
+            SettingsMenuItem(Icons.Default.Star, "Manage Favorites") {
                 viewModel.setLauncherState(LauncherState.MANAGE_FAVORITES)
             }
         }

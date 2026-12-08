@@ -5,7 +5,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -135,13 +139,22 @@ fun SideIndex(
                     .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = letter,
-                    fontSize = 32.sp,
-                    fontFamily = LocalListStyle.current.indexFont.fontFamily,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+                if (letter == SETTINGS_MARK) {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(32.dp)
+                    )
+                } else {
+                    Text(
+                        text = letter,
+                        fontSize = 32.sp,
+                        fontFamily = LocalListStyle.current.indexFont.fontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
             }
         }
     }
@@ -151,12 +164,24 @@ fun SideIndex(
 @Composable
 internal fun IndexLetter(letter: String, isActive: Boolean) {
     val style = LocalListStyle.current
-    Text(
-        text = letter,
-        fontSize = (if (isActive) 16.sp else 11.sp) * style.indexScale,
-        fontFamily = style.indexFont.fontFamily,
-        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-        color = if (isActive) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
-    )
+    val fontSize = (if (isActive) 16.sp else 11.sp) * style.indexScale
+    val color = if (isActive) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+    if (letter == SETTINGS_MARK) {
+        // About as tall as a letter of the same font size
+        Icon(
+            Icons.Default.Settings,
+            contentDescription = "Settings",
+            tint = color,
+            modifier = Modifier.size(with(LocalDensity.current) { fontSize.toDp() } * 1.2f)
+        )
+    } else {
+        Text(
+            text = letter,
+            fontSize = fontSize,
+            fontFamily = style.indexFont.fontFamily,
+            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+            color = color
+        )
+    }
 }

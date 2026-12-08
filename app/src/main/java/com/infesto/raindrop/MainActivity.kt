@@ -15,6 +15,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
@@ -38,6 +39,8 @@ import com.infesto.raindrop.util.isDefaultLauncher
 import com.infesto.raindrop.viewmodel.LauncherViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+
+private const val HOME_SETTINGS_STATE_KEY = "home_settings"
 
 class MainActivity : ComponentActivity() {
     private val homeButtonPressedFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -172,8 +175,9 @@ fun LauncherApp(
         viewModel.setLauncherState(
             when (state) {
                 LauncherState.MANAGE_FAVORITES, LauncherState.MANAGE_HIDDEN, LauncherState.THEME_SETTINGS,
-                LauncherState.ALPHABET_SETTINGS, LauncherState.APP_SETTINGS, LauncherState.CLOCK_SETTINGS ->
+                LauncherState.ALPHABET_SETTINGS, LauncherState.APP_SETTINGS ->
                     LauncherState.SETTINGS
+                LauncherState.CLOCK_SETTINGS -> viewModel.clockSettingsParent
                 else -> LauncherState.MAIN
             }
         )
@@ -183,10 +187,21 @@ fun LauncherApp(
         DefaultLauncherDialog(onDismiss = { showDefaultLauncherDialog = false })
     }
 
+    // Keeps the home screen settings' unsaved changes while its clock settings are open; they're
+    // dropped once both are left
+    val savedStates = rememberSaveableStateHolder()
+    LaunchedEffect(state) {
+        if (state != LauncherState.HOME_SETTINGS && state != LauncherState.CLOCK_SETTINGS) {
+            savedStates.removeState(HOME_SETTINGS_STATE_KEY)
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         when (state) {
             LauncherState.SETTINGS -> SettingsScreen(viewModel = viewModel)
-            LauncherState.HOME_SETTINGS -> HomeSettingsScreen(viewModel = viewModel)
+            LauncherState.HOME_SETTINGS -> savedStates.SaveableStateProvider(HOME_SETTINGS_STATE_KEY) {
+                HomeSettingsScreen(viewModel = viewModel)
+            }
             LauncherState.THEME_SETTINGS -> ThemeSettingsScreen(viewModel = viewModel)
             LauncherState.ALPHABET_SETTINGS -> AlphabetSettingsScreen(viewModel = viewModel)
             LauncherState.APP_SETTINGS -> AppSettingsScreen(viewModel = viewModel)

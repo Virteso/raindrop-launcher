@@ -182,7 +182,11 @@ fun ClockSettingsScreen(viewModel: LauncherViewModel) {
     val locale = LocalConfiguration.current.locales[0]
     val today = remember { Date() }
 
-    StyleSettingsScaffold(viewModel, "Clock", drafts, preview = { ClockPreview() }) {
+    StyleSettingsScaffold(
+        viewModel, "Clock", drafts,
+        preview = { ClockPreview() },
+        returnTo = viewModel.clockSettingsParent
+    ) {
         item {
             // 5% steps: 50%...200% is 30 intervals
             ScaleSlider("Clock size", drafts.style.clockScale, ListStyle.ClockScaleRange, steps = 29) {
@@ -262,6 +266,8 @@ private fun StyleSettingsScaffold(
     title: String,
     drafts: StyleDrafts,
     preview: @Composable () -> Unit = { AppListPreview(viewModel) },
+    /** Screen shown after accepting. */
+    returnTo: LauncherState = LauncherState.SETTINGS,
     content: LazyListScope.() -> Unit
 ) {
     // The whole screen uses the draft theme, so color changes are previewed everywhere
@@ -285,7 +291,7 @@ private fun StyleSettingsScaffold(
                     FilledIconButton(onClick = {
                         viewModel.setListStyle(drafts.style)
                         viewModel.setTheme(drafts.theme)
-                        viewModel.setLauncherState(LauncherState.SETTINGS)
+                        viewModel.setLauncherState(returnTo)
                     }) {
                         Icon(Icons.Default.Check, contentDescription = "Accept")
                     }

@@ -26,6 +26,7 @@ import com.infesto.raindrop.ui.components.FavoritesHome
 import com.infesto.raindrop.ui.components.LetterHeaderHeight
 import com.infesto.raindrop.ui.components.LocalListStyle
 import com.infesto.raindrop.ui.components.SearchBox
+import com.infesto.raindrop.ui.components.SETTINGS_MARK
 import com.infesto.raindrop.ui.components.SideIndex
 import com.infesto.raindrop.ui.components.listStartPadding
 import com.infesto.raindrop.ui.components.SideIndexWidth
@@ -128,7 +129,10 @@ fun MainScreen(
     val allAppsListState = rememberLazyListState()
     val letterGroups = remember(alphabeticalItems) { groupByLetter(alphabeticalItems) { it.label } }
     val letterHeaderIndices = remember(letterGroups) { headerIndices(letterGroups) }
-    val indexLetters = remember(letterGroups) { listOf(FAVORITES_MARK) + letterGroups.map { it.first } }
+    // Favorites, the letters, then the settings section at the end of the list
+    val indexLetters = remember(letterGroups) {
+        listOf(FAVORITES_MARK) + letterGroups.map { it.first } + SETTINGS_MARK
+    }
     var scrubLetter by remember { mutableStateOf<String?>(null) }
     // Derived: only changes when scrubbing starts/ends, not per letter (no recomposition per letter)
     val isScrubbing by remember { derivedStateOf { scrubLetter != null } }
@@ -309,6 +313,7 @@ fun MainScreen(
                             endPadding = SideIndexWidth,
                             leadingSpace = allAppsLeadingSpace,
                             onLauncherSettings = { viewModel.setLauncherState(LauncherState.SETTINGS) },
+                            onLauncherInfo = { openAppSettings(context, context.packageName) },
                             modifier = listBackground
                         )
                     }
@@ -366,7 +371,7 @@ fun MainScreen(
                         if (index == 0) {
                             if (state != LauncherState.MAIN) viewModel.setLauncherState(LauncherState.MAIN)
                         } else {
-                            // Put the letter's first app (header + 1) at a fixed height. A negative offset
+                            // Put the letter's (or settings section's) first entry (header + 1) at a fixed height. A negative offset
                             // moves it down; the list clamps at its start/end when it's too short.
                             allAppsListState.requestScrollToItem(
                                 index = letterHeaderIndices[index - 1] + 1,

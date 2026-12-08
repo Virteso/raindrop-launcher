@@ -156,6 +156,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Where the clock settings return to: they're reachable from the settings and the home screen settings. */
+    var clockSettingsParent = LauncherState.SETTINGS
+        private set
+
+    fun openClockSettings(from: LauncherState) {
+        clockSettingsParent = from
+        setLauncherState(LauncherState.CLOCK_SETTINGS)
+    }
+
     fun handleHomeButton() {
         when (_currentState.value) {
             LauncherState.MAIN -> setLauncherState(LauncherState.SEARCH)

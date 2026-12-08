@@ -8,7 +8,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +34,9 @@ private const val EdgeFade = 0.1f
  */
 val LetterHeaderHeight = 40.dp
 
+/** Last entry of the side index: the settings section at the end of the app list. Drawn as a gear. */
+const val SETTINGS_MARK = "settings"
+
 /** Groups items by the first letter of [label] (non-letters under "#", sorted last). */
 fun <T> groupByLetter(items: List<T>, label: (T) -> String): List<Pair<String, List<T>>> =
     items.groupBy { item ->
@@ -43,11 +48,12 @@ fun <T> groupByLetter(items: List<T>, label: (T) -> String): List<Pair<String, L
 
 /**
  * LazyColumn index of each group's header, as laid out by [AppList] with headers:
- * a leading spacer item, then 1 header + items per group.
+ * a leading spacer item, then 1 header + items per group. The extra last entry is the header of the
+ * settings section after the groups.
  */
 fun headerIndices(groups: List<Pair<String, List<*>>>): List<Int> {
     var index = 1
-    return groups.map { [_, group] -> index.also { index += 1 + group.size } }
+    return groups.map { [_, group] -> index.also { index += 1 + group.size } } + index
 }
 
 @Composable
@@ -71,8 +77,12 @@ fun AppList(
     endPadding: Dp = 0.dp,
     /** Empty space above the first header (headers only), so early letters can reach the scrub anchor. */
     leadingSpace: Dp = 0.dp,
-    /** If set (headers only), a "Raindrop settings" entry is added as the last item. */
-    onLauncherSettings: (() -> Unit)? = null
+    /**
+     * If set (headers only), a settings section ([SETTINGS_MARK]) with these shortcuts ends the list:
+     * Raindrop's settings and its system app info.
+     */
+    onLauncherSettings: (() -> Unit)? = null,
+    onLauncherInfo: (() -> Unit)? = null
 ) {
     val groups = remember(items, showHeaders) {
         if (showHeaders) groupByLetter(items) { it.label } else emptyList()
@@ -140,25 +150,36 @@ fun AppList(
                 }
             }
             if (onLauncherSettings != null) {
+                // Like a letter group (a gear in the alphabet), headed "Settings"
+                val sectionAlpha = Modifier.graphicsLayer { alpha = letterAlpha(SETTINGS_MARK) }
+                item(key = "header_$SETTINGS_MARK") {
+                    Text(
+                        text = "Settings",
+                        style = headerTextStyle,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = sectionAlpha
+                            .height(LetterHeaderHeight * style.appScale)
+                            .wrapContentHeight(Alignment.CenterVertically)
+                            .padding(horizontal = 16.dp)
+                    )
+                }
                 item(key = "launcher_settings") {
-                    // Not under any letter, so it's hidden while scrubbing like other letters
-                    ListRow(
-                        label = "Raindrop settings",
-                        onClick = onLauncherSettings,
-                        onLongClick = null,
-                        modifier = Modifier
-                            .graphicsLayer { alpha = letterAlpha("") }
-                            .padding(top = 16.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
+                    SettingsRow("Raindrop settings", Icons.Default.Settings, onLauncherSettings, sectionAlpha)
+                }
+                if (onLauncherInfo != null) {
+                    item(key = "launcher_info") {
+                        SettingsRow("Raindrop app info", Icons.Default.Info, onLauncherInfo, sectionAlpha)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsRow(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier) {
+    ListRow(label = label, onClick = onClick, onLongClick = null, modifier = modifier) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground)
     }
 }
 

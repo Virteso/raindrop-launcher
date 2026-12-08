@@ -5,12 +5,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.AccountBox
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.text.font.FontWeight
+import com.infesto.raindrop.ui.components.LauncherIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,33 +25,33 @@ import com.infesto.raindrop.viewmodel.LauncherViewModel
 fun SettingsScreen(viewModel: LauncherViewModel) {
     SettingsScaffold("Raindrop Settings") {
         item {
-            SettingsMenuItem(Icons.Default.Favorite, "Manage Favorites") {
+            SettingsMenuItem(Icons.Default.Star, "Manage Favorites") {
                 viewModel.setLauncherState(LauncherState.MANAGE_FAVORITES)
             }
         }
         item {
-            SettingsMenuItem(Icons.AutoMirrored.Filled.List, "Manage Hidden Apps") {
+            SettingsMenuItem(LauncherIcons.Visibility, "Manage Hidden Apps") {
                 viewModel.setLauncherState(LauncherState.MANAGE_HIDDEN)
             }
         }
         item {
-            SettingsMenuItem(Icons.Default.Edit, "Theme") {
+            SettingsMenuItem(LauncherIcons.Brush, "Theme") {
                 viewModel.setLauncherState(LauncherState.THEME_SETTINGS)
             }
         }
         item {
-            SettingsMenuItem(Icons.Default.Menu, "Alphabet") {
+            SettingsMenuItem("Alphabet", icon = { TextIcon("Abc") }) {
                 viewModel.setLauncherState(LauncherState.ALPHABET_SETTINGS)
             }
         }
         item {
-            SettingsMenuItem(Icons.Default.AccountBox, "Apps") {
+            SettingsMenuItem(LauncherIcons.Apps, "Apps") {
                 viewModel.setLauncherState(LauncherState.APP_SETTINGS)
             }
         }
         item {
-            SettingsMenuItem(Icons.Default.DateRange, "Clock") {
-                viewModel.setLauncherState(LauncherState.CLOCK_SETTINGS)
+            SettingsMenuItem(LauncherIcons.Schedule, "Clock") {
+                viewModel.openClockSettings(from = LauncherState.SETTINGS)
             }
         }
     }
@@ -119,15 +116,34 @@ fun LazyListScope.appCheckList(
 }
 
 @Composable
-fun SettingsMenuItem(icon: ImageVector, label: String, onClick: () -> Unit) {
+fun SettingsMenuItem(icon: ImageVector, label: String, onClick: () -> Unit) =
+    SettingsMenuItem(label, icon = { Icon(icon, contentDescription = null) }, onClick = onClick)
+
+/** Menu entry with any 24dp [icon]. */
+@Composable
+fun SettingsMenuItem(label: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
     Surface(onClick = onClick, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null)
+            icon()
             Spacer(modifier = Modifier.width(16.dp))
             Text(text = label, style = MaterialTheme.typography.bodyLarge)
         }
+    }
+}
+
+/** Short text drawn in place of a 24dp icon (it may overflow the width a little). */
+@Composable
+private fun TextIcon(text: String) {
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }

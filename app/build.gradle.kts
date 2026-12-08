@@ -42,9 +42,12 @@ android {
     androidResources {
         localeFilters += "en"
     }
-    // Size: Kotlin/version metadata isn't needed at runtime (no kotlin-reflect)
+    // Size: Kotlin/version metadata isn't needed at runtime (no kotlin-reflect), nor are
+    // the libraries' duplicated license texts
     packaging {
-        resources.excludes += setOf("/META-INF/*.version", "/kotlin/**", "DebugProbesKt.bin")
+        resources.excludes += setOf(
+            "/META-INF/*.version", "/META-INF/androidx/**", "/kotlin/**", "DebugProbesKt.bin"
+        )
     }
     // Size: don't embed the (Play-only) dependency report
     dependenciesInfo {
@@ -59,6 +62,5 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.compose.icons.core)
-    implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.lifecycle.runtime.compose)
 }

@@ -1,9 +1,7 @@
 package com.infesto.raindrop.data
 
 import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.*
-import androidx.datastore.preferences.preferencesDataStore
+import android.content.SharedPreferences
 import com.infesto.raindrop.data.models.AppFolder
 import com.infesto.raindrop.data.models.DateStyle
 import com.infesto.raindrop.data.models.LauncherItem
@@ -14,226 +12,221 @@ import com.infesto.raindrop.data.models.SystemBarIcons
 import com.infesto.raindrop.data.models.ThemeColor
 import com.infesto.raindrop.data.models.ThemeSettings
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
-val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "launcher_settings")
-
 /**
- * All launcher settings, stored as plain DataStore preferences. Lists are comma-separated strings.
- * The update functions read, transform and write atomically; DataStore skips unchanged writes.
+ * All launcher settings, stored as plain SharedPreferences. Lists are comma-separated strings.
+ * Writes are in-memory and synchronous (saved to disk in the background), so the update functions
+ * read, transform and write without races as long as they're called from the main thread.
  */
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(context: Context) {
     companion object {
         const val DEFAULT_HOME_ANCHOR = 0.25f
+
+        /** Package names and "folder:<id>" entries, in display order. */
+        private const val FAVORITES = "favorites_list"
+        private const val HIDDEN = "hidden"
+        /** Fraction of the screen height (from the top) where favorites start. */
+        private const val HOME_ANCHOR = "home_anchor"
+        /** Extra distance (dp) of the favorites and app list from the screen side. */
+        private const val HOME_SIDE_INSET = "home_side_inset"
+        private const val SHOW_FAVORITE_LABELS = "home_show_labels"
+        /** Whether the alphabet is drawn on the home screen (it stays usable when hidden). */
+        private const val SHOW_HOME_INDEX = "home_show_index"
+        private const val SHOW_HOME_CLOCK = "home_show_clock"
+        private const val SHOW_HOME_MEDIA = "home_show_media"
+
+        // Each folder is stored as plain keys: its id in FOLDER_IDS, plus a name key and an app list
+        private const val FOLDER_IDS = "folder_ids"
+        private fun folderNameKey(id: String) = "folder_name_$id"
+        private fun folderAppsKey(id: String) = "folder_apps_$id"
+
+        // List style. Fonts are FontChoice ids: a built-in font name or "file:<name>"
+        private const val LIST_FONT = "list_font" // app names
+        private const val INDEX_FONT = "index_font"
+        private const val ICON_SHAPE = "icon_shape"
+        private const val MIRRORED = "list_mirrored"
+        private const val APP_SCALE = "app_scale"
+        private const val INDEX_SCALE = "index_scale"
+        private const val CLOCK_FONT = "clock_font"
+        private const val CLOCK_SCALE = "clock_scale"
+        private const val SHOW_DATE = "clock_show_date"
+        private const val DATE_FORMAT = "date_format"
+        private const val DATE_FONT = "date_font"
+        private const val DATE_SCALE = "date_scale"
+
+        // Theme
+        private const val THEME_COLOR = "theme_color"
+        private const val SYSTEM_BAR_STYLE = "system_bar_style"
+        private const val THEME_HUE = "theme_hue"
+        private const val THEME_SATURATION = "theme_saturation"
+        private const val THEME_LIGHTNESS = "theme_lightness"
+        private const val LIST_BACKGROUND = "list_background"
+        /** User-saved colors, comma-separated hex ("#RRGGBB"). */
+        private const val SAVED_COLORS = "saved_colors"
+
+        /** Custom app names: one key per renamed app, "app_name_<package>". */
+        private const val APP_NAME_PREFIX = "app_name_"
     }
 
-    /** Package names and "folder:<id>" entries, in display order. */
-    private val favoritesKey = stringPreferencesKey("favorites_list")
-    private val hiddenKey = stringSetPreferencesKey("hidden")
-    /** Fraction of the screen height (from the top) where favorites start. */
-    private val homeAnchorKey = floatPreferencesKey("home_anchor")
-    /** Extra distance (dp) of the favorites and app list from the screen side. */
-    private val homeSideInsetKey = floatPreferencesKey("home_side_inset")
-    private val showFavoriteLabelsKey = booleanPreferencesKey("home_show_labels")
-    /** Whether the alphabet is drawn on the home screen (it stays usable when hidden). */
-    private val showHomeIndexKey = booleanPreferencesKey("home_show_index")
-    private val showHomeClockKey = booleanPreferencesKey("home_show_clock")
-    private val showHomeMediaKey = booleanPreferencesKey("home_show_media")
+    private val prefs = context.getSharedPreferences("launcher_settings", Context.MODE_PRIVATE)
 
-    // Each folder is stored as plain keys: its id in folderIdsKey, plus a name key and an app list
-    private val folderIdsKey = stringSetPreferencesKey("folder_ids")
-    private fun folderNameKey(id: String) = stringPreferencesKey("folder_name_$id")
-    private fun folderAppsKey(id: String) = stringPreferencesKey("folder_apps_$id")
+    /** Bumped after every write so the flows below re-read the preferences. */
+    private val changes = MutableStateFlow(0)
+    private val data: Flow<SharedPreferences> = changes.map { prefs }
 
-    // List style. Fonts are FontChoice ids: a built-in font name or "file:<name>"
-    private val listFontKey = stringPreferencesKey("list_font") // app names
-    private val indexFontKey = stringPreferencesKey("index_font")
-    private val iconShapeKey = stringPreferencesKey("icon_shape")
-    private val mirroredKey = booleanPreferencesKey("list_mirrored")
-    private val appScaleKey = floatPreferencesKey("app_scale")
-    private val indexScaleKey = floatPreferencesKey("index_scale")
-    private val clockFontKey = stringPreferencesKey("clock_font")
-    private val clockScaleKey = floatPreferencesKey("clock_scale")
-    private val showDateKey = booleanPreferencesKey("clock_show_date")
-    private val dateFormatKey = stringPreferencesKey("date_format")
-    private val dateFontKey = stringPreferencesKey("date_font")
-    private val dateScaleKey = floatPreferencesKey("date_scale")
-
-    // Theme
-    private val themeColorKey = stringPreferencesKey("theme_color")
-    // New key: the old "system_bar_icons" values meant the icon color, these mean the bar style
-    private val systemBarIconsKey = stringPreferencesKey("system_bar_style")
-    private val themeHueKey = floatPreferencesKey("theme_hue")
-    private val themeSaturationKey = floatPreferencesKey("theme_saturation")
-    private val themeLightnessKey = floatPreferencesKey("theme_lightness")
-    private val listBackgroundKey = floatPreferencesKey("list_background")
-    /** User-saved colors, comma-separated hex ("#RRGGBB"). */
-    private val savedColorsKey = stringPreferencesKey("saved_colors")
-
-    /** Custom app names: one key per renamed app, "app_name_<package>". */
-    private val appNamePrefix = "app_name_"
-    private fun appNameKey(packageName: String) = stringPreferencesKey(appNamePrefix + packageName)
-
-    private val data = context.dataStore.data
-
-    val favoritesFlow: Flow<List<String>> = data.map { it.list(favoritesKey) }
-    val hiddenFlow: Flow<Set<String>> = data.map { it[hiddenKey].orEmpty() }
-    val foldersFlow: Flow<List<AppFolder>> = data.map { readFolders(it) }
-    val homeAnchorFlow: Flow<Float> = data.map { it[homeAnchorKey] ?: DEFAULT_HOME_ANCHOR }
-    val homeSideInsetFlow: Flow<Float> = data.map { it[homeSideInsetKey] ?: 0f }
-    val showFavoriteLabelsFlow: Flow<Boolean> = data.map { it[showFavoriteLabelsKey] ?: true }
-    val showHomeIndexFlow: Flow<Boolean> = data.map { it[showHomeIndexKey] ?: true }
-    val showHomeClockFlow: Flow<Boolean> = data.map { it[showHomeClockKey] ?: false }
-    val showHomeMediaFlow: Flow<Boolean> = data.map { it[showHomeMediaKey] ?: false }
-    val listStyleFlow: Flow<ListStyle> = data.map { prefs ->
+    val favoritesFlow: Flow<List<String>> = data.map { it.list(FAVORITES) }
+    val hiddenFlow: Flow<Set<String>> = data.map { it.set(HIDDEN) }
+    val foldersFlow: Flow<List<AppFolder>> = data.map { readFolders() }
+    val homeAnchorFlow: Flow<Float> = data.map { it.getFloat(HOME_ANCHOR, DEFAULT_HOME_ANCHOR) }
+    val homeSideInsetFlow: Flow<Float> = data.map { it.getFloat(HOME_SIDE_INSET, 0f) }
+    val showFavoriteLabelsFlow: Flow<Boolean> = data.map { it.getBoolean(SHOW_FAVORITE_LABELS, true) }
+    val showHomeIndexFlow: Flow<Boolean> = data.map { it.getBoolean(SHOW_HOME_INDEX, true) }
+    val showHomeClockFlow: Flow<Boolean> = data.map { it.getBoolean(SHOW_HOME_CLOCK, false) }
+    val showHomeMediaFlow: Flow<Boolean> = data.map { it.getBoolean(SHOW_HOME_MEDIA, false) }
+    val listStyleFlow: Flow<ListStyle> = data.map { p ->
+        val appFont = p.getString(LIST_FONT, null)
+        val clockFont = p.getString(CLOCK_FONT, null)
         ListStyle(
-            appFont = FontChoice.fromId(prefs[listFontKey]),
-            // Until set separately, the alphabet uses the app font (there used to be only one)
-            indexFont = FontChoice.fromId(prefs[indexFontKey] ?: prefs[listFontKey]),
-            appScale = prefs[appScaleKey] ?: 1f,
-            indexScale = prefs[indexScaleKey] ?: 1f,
-            iconShape = IconShape.entries.firstOrNull { it.name == prefs[iconShapeKey] } ?: IconShape.SYSTEM,
-            mirrored = prefs[mirroredKey] ?: false,
-            clockFont = FontChoice.fromId(prefs[clockFontKey]),
-            clockScale = prefs[clockScaleKey] ?: 1f,
-            showDate = prefs[showDateKey] ?: true,
-            dateFormat = DateStyle.entries.firstOrNull { it.name == prefs[dateFormatKey] } ?: DateStyle.TEXT,
-            // Until set separately, the date uses the clock font (they used to share one)
-            dateFont = FontChoice.fromId(prefs[dateFontKey] ?: prefs[clockFontKey]),
-            dateScale = prefs[dateScaleKey] ?: 1f
+            appFont = FontChoice.fromId(appFont),
+            // Until set separately, the alphabet uses the app font
+            indexFont = FontChoice.fromId(p.getString(INDEX_FONT, appFont)),
+            appScale = p.getFloat(APP_SCALE, 1f),
+            indexScale = p.getFloat(INDEX_SCALE, 1f),
+            iconShape = IconShape.entries.firstOrNull { it.name == p.getString(ICON_SHAPE, null) } ?: IconShape.SYSTEM,
+            mirrored = p.getBoolean(MIRRORED, false),
+            clockFont = FontChoice.fromId(clockFont),
+            clockScale = p.getFloat(CLOCK_SCALE, 1f),
+            showDate = p.getBoolean(SHOW_DATE, true),
+            dateFormat = DateStyle.entries.firstOrNull { it.name == p.getString(DATE_FORMAT, null) } ?: DateStyle.TEXT,
+            // Until set separately, the date uses the clock font
+            dateFont = FontChoice.fromId(p.getString(DATE_FONT, clockFont)),
+            dateScale = p.getFloat(DATE_SCALE, 1f)
         )
     }
-    val themeFlow: Flow<ThemeSettings> = data.map { prefs ->
+    val themeFlow: Flow<ThemeSettings> = data.map { p ->
         val defaults = ThemeSettings()
         ThemeSettings(
-            color = ThemeColor.entries.firstOrNull { it.name == prefs[themeColorKey] } ?: defaults.color,
-            systemBarIcons = SystemBarIcons.entries.firstOrNull { it.name == prefs[systemBarIconsKey] }
+            color = ThemeColor.entries.firstOrNull { it.name == p.getString(THEME_COLOR, null) } ?: defaults.color,
+            systemBarIcons = SystemBarIcons.entries.firstOrNull { it.name == p.getString(SYSTEM_BAR_STYLE, null) }
                 ?: defaults.systemBarIcons,
-            hue = prefs[themeHueKey] ?: defaults.hue,
-            saturation = prefs[themeSaturationKey] ?: defaults.saturation,
-            lightness = prefs[themeLightnessKey] ?: defaults.lightness,
-            listBackground = prefs[listBackgroundKey] ?: defaults.listBackground
+            hue = p.getFloat(THEME_HUE, defaults.hue),
+            saturation = p.getFloat(THEME_SATURATION, defaults.saturation),
+            lightness = p.getFloat(THEME_LIGHTNESS, defaults.lightness),
+            listBackground = p.getFloat(LIST_BACKGROUND, defaults.listBackground)
         )
     }
-    val savedColorsFlow: Flow<List<String>> = data.map { it.list(savedColorsKey) }
+    val savedColorsFlow: Flow<List<String>> = data.map { it.list(SAVED_COLORS) }
     /** Package name -> custom name. */
-    val customNamesFlow: Flow<Map<String, String>> = data.map { prefs ->
-        prefs.asMap().entries
-            .filter { it.key.name.startsWith(appNamePrefix) }
-            .associate { it.key.name.removePrefix(appNamePrefix) to it.value as String }
+    val customNamesFlow: Flow<Map<String, String>> = data.map { p ->
+        p.all.entries
+            .filter { it.key.startsWith(APP_NAME_PREFIX) }
+            .associate { it.key.removePrefix(APP_NAME_PREFIX) to it.value as String }
     }
 
-    suspend fun setHomeAnchor(fraction: Float) = set(homeAnchorKey, fraction)
-    suspend fun setHomeSideInset(dp: Float) = set(homeSideInsetKey, dp)
-    suspend fun setShowFavoriteLabels(show: Boolean) = set(showFavoriteLabelsKey, show)
-    suspend fun setShowHomeIndex(show: Boolean) = set(showHomeIndexKey, show)
-    suspend fun setShowHomeClock(show: Boolean) = set(showHomeClockKey, show)
-    suspend fun setShowHomeMedia(show: Boolean) = set(showHomeMediaKey, show)
+    fun setHomeAnchor(fraction: Float) = edit { putFloat(HOME_ANCHOR, fraction) }
+    fun setHomeSideInset(dp: Float) = edit { putFloat(HOME_SIDE_INSET, dp) }
+    fun setShowFavoriteLabels(show: Boolean) = edit { putBoolean(SHOW_FAVORITE_LABELS, show) }
+    fun setShowHomeIndex(show: Boolean) = edit { putBoolean(SHOW_HOME_INDEX, show) }
+    fun setShowHomeClock(show: Boolean) = edit { putBoolean(SHOW_HOME_CLOCK, show) }
+    fun setShowHomeMedia(show: Boolean) = edit { putBoolean(SHOW_HOME_MEDIA, show) }
 
-    suspend fun setListStyle(style: ListStyle) {
-        context.dataStore.edit {
-            it[listFontKey] = style.appFont.id
-            it[indexFontKey] = style.indexFont.id
-            it[appScaleKey] = style.appScale
-            it[indexScaleKey] = style.indexScale
-            it[iconShapeKey] = style.iconShape.name
-            it[mirroredKey] = style.mirrored
-            it[clockFontKey] = style.clockFont.id
-            it[clockScaleKey] = style.clockScale
-            it[showDateKey] = style.showDate
-            it[dateFormatKey] = style.dateFormat.name
-            it[dateFontKey] = style.dateFont.id
-            it[dateScaleKey] = style.dateScale
-        }
+    fun setListStyle(style: ListStyle) = edit {
+        putString(LIST_FONT, style.appFont.id)
+        putString(INDEX_FONT, style.indexFont.id)
+        putFloat(APP_SCALE, style.appScale)
+        putFloat(INDEX_SCALE, style.indexScale)
+        putString(ICON_SHAPE, style.iconShape.name)
+        putBoolean(MIRRORED, style.mirrored)
+        putString(CLOCK_FONT, style.clockFont.id)
+        putFloat(CLOCK_SCALE, style.clockScale)
+        putBoolean(SHOW_DATE, style.showDate)
+        putString(DATE_FORMAT, style.dateFormat.name)
+        putString(DATE_FONT, style.dateFont.id)
+        putFloat(DATE_SCALE, style.dateScale)
     }
 
-    suspend fun setTheme(theme: ThemeSettings) {
-        context.dataStore.edit {
-            it[themeColorKey] = theme.color.name
-            it[systemBarIconsKey] = theme.systemBarIcons.name
-            it[themeHueKey] = theme.hue
-            it[themeSaturationKey] = theme.saturation
-            it[themeLightnessKey] = theme.lightness
-            it[listBackgroundKey] = theme.listBackground
-        }
+    fun setTheme(theme: ThemeSettings) = edit {
+        putString(THEME_COLOR, theme.color.name)
+        putString(SYSTEM_BAR_STYLE, theme.systemBarIcons.name)
+        putFloat(THEME_HUE, theme.hue)
+        putFloat(THEME_SATURATION, theme.saturation)
+        putFloat(THEME_LIGHTNESS, theme.lightness)
+        putFloat(LIST_BACKGROUND, theme.listBackground)
     }
 
-    suspend fun updateSavedColors(transform: (List<String>) -> List<String>) {
-        context.dataStore.edit { it[savedColorsKey] = transform(it.list(savedColorsKey)).joinToString(",") }
-    }
+    fun updateSavedColors(transform: (List<String>) -> List<String>) =
+        edit { putList(SAVED_COLORS, transform(prefs.list(SAVED_COLORS))) }
 
     /** Switches back to the default font wherever [fileName] is chosen (e.g. it was deleted). */
-    suspend fun clearFontIfChosen(fileName: String) {
-        context.dataStore.edit { prefs ->
-            listOf(listFontKey, indexFontKey, clockFontKey, dateFontKey).forEach { key ->
-                if (prefs[key] == FontChoice.File(fileName).id) prefs[key] = FontChoice.Default.id
-            }
+    fun clearFontIfChosen(fileName: String) = edit {
+        listOf(LIST_FONT, INDEX_FONT, CLOCK_FONT, DATE_FONT).forEach { key ->
+            if (prefs.getString(key, null) == FontChoice.File(fileName).id) putString(key, FontChoice.Default.id)
         }
     }
 
     /** Removes the custom names of apps not in [packageNames] (i.e. uninstalled ones). */
-    suspend fun retainCustomNames(packageNames: Set<String>) {
-        context.dataStore.edit { prefs ->
-            prefs.asMap().keys
-                .filter { it.name.startsWith(appNamePrefix) && it.name.removePrefix(appNamePrefix) !in packageNames }
-                .forEach { prefs.remove(it) }
+    fun retainCustomNames(packageNames: Set<String>) {
+        val stale = prefs.all.keys.filter {
+            it.startsWith(APP_NAME_PREFIX) && it.removePrefix(APP_NAME_PREFIX) !in packageNames
         }
+        if (stale.isNotEmpty()) edit { stale.forEach { remove(it) } }
     }
 
     /** Sets a custom name for an app, or removes it when [name] is null. */
-    suspend fun setCustomName(packageName: String, name: String?) {
-        context.dataStore.edit {
-            if (name == null) it.remove(appNameKey(packageName)) else it[appNameKey(packageName)] = name
-        }
+    fun setCustomName(packageName: String, name: String?) = edit {
+        if (name == null) remove(APP_NAME_PREFIX + packageName) else putString(APP_NAME_PREFIX + packageName, name)
     }
 
-    suspend fun updateFavorites(transform: (List<String>) -> List<String>) {
-        context.dataStore.edit { it[favoritesKey] = transform(it.list(favoritesKey)).joinToString(",") }
-    }
+    fun updateFavorites(transform: (List<String>) -> List<String>) =
+        edit { putList(FAVORITES, transform(prefs.list(FAVORITES))) }
 
-    suspend fun updateHidden(transform: (Set<String>) -> Set<String>) {
-        context.dataStore.edit { it[hiddenKey] = transform(it[hiddenKey].orEmpty()) }
-    }
+    fun updateHidden(transform: (Set<String>) -> Set<String>) =
+        edit { putStringSet(HIDDEN, transform(prefs.set(HIDDEN))) }
 
-    suspend fun updateFolders(transform: (List<AppFolder>) -> List<AppFolder>) {
-        context.dataStore.edit { writeFolders(it, transform(readFolders(it))) }
-    }
+    fun updateFolders(transform: (List<AppFolder>) -> List<AppFolder>) =
+        edit { writeFolders(transform(readFolders())) }
 
     /** Deletes a folder, removes it from favorites and unhides its apps so they return to the main list. */
-    suspend fun deleteFolder(folderId: String) {
-        context.dataStore.edit { preferences ->
-            val folders = readFolders(preferences)
-            val apps = folders.firstOrNull { it.id == folderId }?.packageNames.orEmpty()
-            writeFolders(preferences, folders.filterNot { it.id == folderId })
-            preferences[hiddenKey] = preferences[hiddenKey].orEmpty() - apps.toSet()
-            preferences[favoritesKey] =
-                (preferences.list(favoritesKey) - LauncherItem.favoriteKey(folderId)).joinToString(",")
-        }
+    fun deleteFolder(folderId: String) = edit {
+        val folders = readFolders()
+        val apps = folders.firstOrNull { it.id == folderId }?.packageNames.orEmpty()
+        writeFolders(folders.filterNot { it.id == folderId })
+        putStringSet(HIDDEN, prefs.set(HIDDEN) - apps.toSet())
+        putList(FAVORITES, prefs.list(FAVORITES) - LauncherItem.favoriteKey(folderId))
     }
 
-    private suspend fun <T> set(key: Preferences.Key<T>, value: T) {
-        context.dataStore.edit { it[key] = value }
+    private inline fun edit(block: SharedPreferences.Editor.() -> Unit) {
+        prefs.edit().apply(block).apply()
+        changes.value++
     }
 
-    private fun Preferences.list(key: Preferences.Key<String>): List<String> =
-        this[key].takeUnless { it.isNullOrEmpty() }?.split(",").orEmpty()
+    private fun SharedPreferences.list(key: String): List<String> =
+        getString(key, null).takeUnless { it.isNullOrEmpty() }?.split(",").orEmpty()
 
-    private fun readFolders(preferences: Preferences): List<AppFolder> =
-        preferences[folderIdsKey].orEmpty().map { id ->
-            AppFolder(id, preferences[folderNameKey(id)].orEmpty(), preferences.list(folderAppsKey(id)))
+    /** A copy: the set returned by getStringSet must not be modified. */
+    private fun SharedPreferences.set(key: String): Set<String> = getStringSet(key, null).orEmpty().toSet()
+
+    private fun SharedPreferences.Editor.putList(key: String, list: List<String>) =
+        putString(key, list.joinToString(","))
+
+    private fun readFolders(): List<AppFolder> =
+        prefs.set(FOLDER_IDS).map { id ->
+            AppFolder(id, prefs.getString(folderNameKey(id), null).orEmpty(), prefs.list(folderAppsKey(id)))
         }
 
-    private fun writeFolders(preferences: MutablePreferences, folders: List<AppFolder>) {
+    private fun SharedPreferences.Editor.writeFolders(folders: List<AppFolder>) {
         val newIds = folders.map { it.id }.toSet()
         // Drop the keys of deleted folders
-        (preferences[folderIdsKey].orEmpty() - newIds).forEach { id ->
-            preferences.remove(folderNameKey(id))
-            preferences.remove(folderAppsKey(id))
+        (prefs.set(FOLDER_IDS) - newIds).forEach { id ->
+            remove(folderNameKey(id))
+            remove(folderAppsKey(id))
         }
         folders.forEach { folder ->
-            preferences[folderNameKey(folder.id)] = folder.name
-            preferences[folderAppsKey(folder.id)] = folder.packageNames.joinToString(",")
+            putString(folderNameKey(folder.id), folder.name)
+            putList(folderAppsKey(folder.id), folder.packageNames)
         }
-        preferences[folderIdsKey] = newIds
+        putStringSet(FOLDER_IDS, newIds)
     }
 }

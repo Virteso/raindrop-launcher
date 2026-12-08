@@ -55,7 +55,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val favorites = repository.favoritesFlow.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val hidden = repository.hiddenFlow.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     val folders = repository.foldersFlow.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    // Updated immediately on set (not only after DataStore round-trips) to avoid a visible jump
+    // Updated immediately on set (not only after the repository flow re-emits) to avoid a visible jump
     private val _homeAnchor = MutableStateFlow(SettingsRepository.DEFAULT_HOME_ANCHOR)
     val homeAnchor = _homeAnchor.asStateFlow()
     private val _homeSideInset = MutableStateFlow(0f)
@@ -174,11 +174,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /** Adds or removes a favorite entry (package name or folder key). */
     fun toggleFavorite(entry: String) {
-        viewModelScope.launch { repository.updateFavorites { if (entry in it) it - entry else it + entry } }
+        repository.updateFavorites { if (entry in it) it - entry else it + entry }
     }
 
     fun toggleHidden(packageName: String) {
-        viewModelScope.launch { repository.updateHidden { if (packageName in it) it - packageName else it + packageName } }
+        repository.updateHidden { if (packageName in it) it - packageName else it + packageName }
     }
 
     /** Creates a new folder, optionally moving [packageName] into it. */
@@ -188,51 +188,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             name = name.trim().take(MAX_NAME_LENGTH),
             packageNames = listOfNotNull(packageName)
         )
-        viewModelScope.launch {
-            repository.updateFolders { list ->
-                val withoutApp = if (packageName == null) list
-                else list.map { it.copy(packageNames = it.packageNames - packageName) }
-                withoutApp + folder
-            }
-            if (packageName != null && hideFromList) repository.updateHidden { it + packageName }
+        repository.updateFolders { list ->
+            val withoutApp = if (packageName == null) list
+            else list.map { it.copy(packageNames = it.packageNames - packageName) }
+            withoutApp + folder
         }
+        if (packageName != null && hideFromList) repository.updateHidden { it + packageName }
     }
 
     /** Moves an app into a folder (an app can only be in one folder at a time). */
     fun addToFolder(folderId: String, packageName: String, hideFromList: Boolean) {
-        viewModelScope.launch {
-            repository.updateFolders { list ->
-                list.map { folder ->
-                    val others = folder.packageNames - packageName
-                    folder.copy(packageNames = if (folder.id == folderId) others + packageName else others)
-                }
+        repository.updateFolders { list ->
+            list.map { folder ->
+                val others = folder.packageNames - packageName
+                folder.copy(packageNames = if (folder.id == folderId) others + packageName else others)
             }
-            if (hideFromList) repository.updateHidden { it + packageName }
         }
+        if (hideFromList) repository.updateHidden { it + packageName }
     }
 
     /** Removes an app from its folder. The hidden state is left as-is for the user to manage. */
     fun removeFromFolder(packageName: String) {
-        viewModelScope.launch {
-            repository.updateFolders { list ->
-                list.map { it.copy(packageNames = it.packageNames - packageName) }
-            }
+        repository.updateFolders { list ->
+            list.map { it.copy(packageNames = it.packageNames - packageName) }
         }
     }
 
     fun renameFolder(folderId: String, name: String) {
-        viewModelScope.launch {
-            repository.updateFolders { list ->
-                list.map { if (it.id == folderId) it.copy(name = name.trim().take(MAX_NAME_LENGTH)) else it }
-            }
+        repository.updateFolders { list ->
+            list.map { if (it.id == folderId) it.copy(name = name.trim().take(MAX_NAME_LENGTH)) else it }
         }
     }
 
-    fun deleteFolder(folderId: String) {
-        viewModelScope.launch {
-            repository.deleteFolder(folderId)
-        }
-    }
+    fun deleteFolder(folderId: String) = repository.deleteFolder(folderId)
 
     /** Set when the home screen should open in favorites-position editing (e.g. from home settings). */
     private val _homePositionEditRequested = MutableStateFlow(false)
@@ -250,43 +238,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setHomePosition(anchor: Float, sideInset: Float) {
         _homeAnchor.value = anchor
         _homeSideInset.value = sideInset
-        viewModelScope.launch {
-            repository.setHomeAnchor(anchor)
-            repository.setHomeSideInset(sideInset)
-        }
+        repository.setHomeAnchor(anchor)
+        repository.setHomeSideInset(sideInset)
     }
 
-    fun setShowFavoriteLabels(show: Boolean) {
-        viewModelScope.launch { repository.setShowFavoriteLabels(show) }
-    }
+    fun setShowFavoriteLabels(show: Boolean) = repository.setShowFavoriteLabels(show)
+    fun setShowHomeIndex(show: Boolean) = repository.setShowHomeIndex(show)
+    fun setShowHomeClock(show: Boolean) = repository.setShowHomeClock(show)
+    fun setShowHomeMedia(show: Boolean) = repository.setShowHomeMedia(show)
+    fun setListStyle(style: ListStyle) = repository.setListStyle(style)
+    fun setTheme(theme: ThemeSettings) = repository.setTheme(theme)
 
-    fun setShowHomeIndex(show: Boolean) {
-        viewModelScope.launch { repository.setShowHomeIndex(show) }
-    }
-
-    fun setShowHomeClock(show: Boolean) {
-        viewModelScope.launch { repository.setShowHomeClock(show) }
-    }
-
-    fun setShowHomeMedia(show: Boolean) {
-        viewModelScope.launch { repository.setShowHomeMedia(show) }
-    }
-
-    fun setListStyle(style: ListStyle) {
-        viewModelScope.launch { repository.setListStyle(style) }
-    }
-
-    fun setTheme(theme: ThemeSettings) {
-        viewModelScope.launch { repository.setTheme(theme) }
-    }
-
-    fun saveColor(hex: String) {
-        viewModelScope.launch { repository.updateSavedColors { if (hex in it) it else it + hex } }
-    }
-
-    fun removeSavedColor(hex: String) {
-        viewModelScope.launch { repository.updateSavedColors { it - hex } }
-    }
+    fun saveColor(hex: String) = repository.updateSavedColors { if (hex in it) it else it + hex }
+    fun removeSavedColor(hex: String) = repository.updateSavedColors { it - hex }
 
     private suspend fun refreshFontFiles() {
         _fontFiles.value = withContext(Dispatchers.IO) { listFontFiles(getApplication()) }
@@ -317,7 +281,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun renameApp(packageName: String, name: String) {
         val trimmed = name.trim().take(MAX_NAME_LENGTH)
         val custom = trimmed.takeIf { it.isNotEmpty() && it != originalLabel(packageName) }
-        viewModelScope.launch { repository.setCustomName(packageName, custom) }
+        repository.setCustomName(packageName, custom)
     }
 
     /*
@@ -346,10 +310,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /** Saves [order] as the favorites, keeping any favorite not shown in the manager (minus [removed]). */
     private fun saveFavoritesOrder(order: List<String>, removed: String? = null) {
-        viewModelScope.launch {
-            repository.updateFavorites { current ->
-                order + current.filter { it !in order && it != removed }
-            }
+        repository.updateFavorites { current ->
+            order + current.filter { it !in order && it != removed }
         }
     }
 }

@@ -96,18 +96,11 @@ fun SideIndex(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             letters.forEachIndexed { index, letter ->
-                val isActive = index == activeIndex
-                Text(
-                    text = letter,
-                    fontSize = if (isActive) 16.sp else 11.sp,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isActive) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
-                )
+                IndexLetter(letter, isActive = index == activeIndex)
             }
         }
 
-        // Letter bubble next to the index, following the finger
+        // Letter bubble next to the index, following the finger (position read in the layout phase)
         activeIndex?.let { letters.getOrNull(it) }?.let { letter ->
             Box(
                 modifier = Modifier
@@ -122,10 +115,25 @@ fun SideIndex(
                 Text(
                     text = letter,
                     fontSize = 32.sp,
+                    fontFamily = LocalListStyle.current.font.fontFamily,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
         }
     }
+}
+
+/** Separate (skippable) composable so a letter change only recomposes the old and new active letter. */
+@Composable
+internal fun IndexLetter(letter: String, isActive: Boolean) {
+    val style = LocalListStyle.current
+    Text(
+        text = letter,
+        fontSize = (if (isActive) 16.sp else 11.sp) * style.indexScale,
+        fontFamily = style.font.fontFamily,
+        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+        color = if (isActive) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+    )
 }

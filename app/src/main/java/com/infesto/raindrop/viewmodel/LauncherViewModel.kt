@@ -1,6 +1,7 @@
 package com.infesto.raindrop.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.infesto.raindrop.data.SettingsRepository
@@ -8,18 +9,35 @@ import com.infesto.raindrop.data.models.AppFolder
 import com.infesto.raindrop.data.models.AppInfo
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.LauncherState
+import com.infesto.raindrop.data.models.ListStyle
+import com.infesto.raindrop.data.models.ThemeSettings
+import com.infesto.raindrop.util.deleteFontFile
 import com.infesto.raindrop.util.getInstalledApps
+import com.infesto.raindrop.util.importFontFile
+import com.infesto.raindrop.util.listFontFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+/** Maximum length of custom app names and folder names. */
+const val MAX_NAME_LENGTH = 30
+
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SettingsRepository(application)
 
-    private val _allApps = MutableStateFlow<List<AppInfo>>(emptyList())
-    val allApps = _allApps.asStateFlow()
+    /** Installed apps with their system names. */
+    private val installedApps = MutableStateFlow<List<AppInfo>>(emptyList())
+
+    private val customNames = repository.customNamesFlow.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Installed apps with custom names applied, sorted by the shown name. */
+    val allApps = combine(installedApps, customNames) { apps, names ->
+        if (names.isEmpty()) apps
+        else apps.map { app -> names[app.packageName]?.let { app.copy(label = it) } ?: app }
+            .sortedBy { it.label.lowercase() }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
@@ -42,6 +60,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val homeAnchor = _homeAnchor.asStateFlow()
     val showFavoriteLabels = repository.showFavoriteLabelsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val showHomeIndex = repository.showHomeIndexFlow.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val listStyle = repository.listStyleFlow.stateIn(viewModelScope, SharingStarted.Eagerly, ListStyle())
+    val theme = repository.themeFlow.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeSettings())
+    /** User-saved colors as "#RRGGBB". */
+    val savedColors = repository.savedColorsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** File names of the user's font files. */
+    private val _fontFiles = MutableStateFlow<List<String>>(emptyList())
+    val fontFiles = _fontFiles.asStateFlow()
 
     /** Folder contents intentionally include hidden apps: hiding is how users keep folder apps out of the A-Z list. */
     private fun AppFolder.toItem(appsByPackage: Map<String, AppInfo>) =
@@ -83,13 +109,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     init {
         viewModelScope.launch { repository.homeAnchorFlow.collect { _homeAnchor.value = it } }
         refreshApps()
+        viewModelScope.launch { refreshFontFiles() }
     }
 
     fun refreshApps() {
         viewModelScope.launch {
             // Loading labels and icons for every app is slow: keep it off the main thread
             val installed = withContext(Dispatchers.Default) { getInstalledApps(getApplication()) }
-            _allApps.value = installed
+            installedApps.value = installed
 
             // Drop uninstalled apps from favorites, hidden apps and folders
             val installedPackages = installed.map { it.packageName }.toSet()
@@ -97,6 +124,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 favs.filter { it in installedPackages || it.startsWith(LauncherItem.FOLDER_PREFIX) }
             }
             repository.updateHidden { it intersect installedPackages }
+            repository.retainCustomNames(installedPackages)
             repository.updateFolders { list ->
                 list.map { folder ->
                     folder.copy(packageNames = folder.packageNames.filter { it in installedPackages })
@@ -117,7 +145,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         
         // Populate snapshots when entering management modes
         if (state == LauncherState.MANAGE_HIDDEN || state == LauncherState.MANAGE_FAVORITES) {
-            _managementAppsSnapshot.value = _allApps.value
+            _managementAppsSnapshot.value = allApps.value
             _managementFavoritesSnapshot.value = favorites.value
         }
     }
@@ -142,7 +170,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun createFolder(name: String, packageName: String?, hideFromList: Boolean) {
         val folder = AppFolder(
             id = UUID.randomUUID().toString(),
-            name = name.trim(),
+            name = name.trim().take(MAX_NAME_LENGTH),
             packageNames = listOfNotNull(packageName)
         )
         viewModelScope.launch {
@@ -180,7 +208,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun renameFolder(folderId: String, name: String) {
         viewModelScope.launch {
             repository.updateFolders { list ->
-                list.map { if (it.id == folderId) it.copy(name = name.trim()) else it }
+                list.map { if (it.id == folderId) it.copy(name = name.trim().take(MAX_NAME_LENGTH)) else it }
             }
         }
     }
@@ -189,6 +217,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.deleteFolder(folderId)
         }
+    }
+
+    /** Set when the home screen should open in favorites-position editing (e.g. from home settings). */
+    private val _homePositionEditRequested = MutableStateFlow(false)
+    val homePositionEditRequested = _homePositionEditRequested.asStateFlow()
+
+    fun editHomePosition() {
+        setLauncherState(LauncherState.MAIN)
+        _homePositionEditRequested.value = true
+    }
+
+    fun homePositionEditStarted() {
+        _homePositionEditRequested.value = false
     }
 
     fun setHomeAnchor(fraction: Float) {
@@ -202,6 +243,54 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setShowHomeIndex(show: Boolean) {
         viewModelScope.launch { repository.setShowHomeIndex(show) }
+    }
+
+    fun setListStyle(style: ListStyle) {
+        viewModelScope.launch { repository.setListStyle(style) }
+    }
+
+    fun setTheme(theme: ThemeSettings) {
+        viewModelScope.launch { repository.setTheme(theme) }
+    }
+
+    fun saveColor(hex: String) {
+        viewModelScope.launch { repository.updateSavedColors { if (hex in it) it else it + hex } }
+    }
+
+    fun removeSavedColor(hex: String) {
+        viewModelScope.launch { repository.updateSavedColors { it - hex } }
+    }
+
+    private suspend fun refreshFontFiles() {
+        _fontFiles.value = withContext(Dispatchers.IO) { listFontFiles(getApplication()) }
+    }
+
+    /** Copies a font file into the app. [onResult] gets its file name, or null if it isn't a usable font. */
+    fun importFont(uri: Uri, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val name = withContext(Dispatchers.IO) { importFontFile(getApplication(), uri) }
+            refreshFontFiles()
+            onResult(name)
+        }
+    }
+
+    fun deleteFont(fileName: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { deleteFontFile(getApplication(), fileName) }
+            repository.clearFontIfChosen(fileName)
+            refreshFontFiles()
+        }
+    }
+
+    /** The app's own (system) name, ignoring any custom name. */
+    fun originalLabel(packageName: String): String? =
+        installedApps.value.firstOrNull { it.packageName == packageName }?.label
+
+    /** Renames an app. A blank name or the app's own name removes the custom name. */
+    fun renameApp(packageName: String, name: String) {
+        val trimmed = name.trim().take(MAX_NAME_LENGTH)
+        val custom = trimmed.takeIf { it.isNotEmpty() && it != originalLabel(packageName) }
+        viewModelScope.launch { repository.setCustomName(packageName, custom) }
     }
 
     /*

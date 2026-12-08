@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -30,6 +29,7 @@ fun SearchBox(
     modifier: Modifier = Modifier
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
+    val colors = MaterialTheme.colorScheme
 
     AnimatedVisibility(
         visible = isVisible,
@@ -61,17 +61,18 @@ fun SearchBox(
             },
             singleLine = true,
             shape = MaterialTheme.shapes.medium,
+            // Translucent theme surface so the wallpaper shows through; text follows the theme
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.Black.copy(alpha = 0.7f),
-                unfocusedContainerColor = Color.Black.copy(alpha = 0.5f),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedPlaceholderColor = Color.Gray,
-                unfocusedPlaceholderColor = Color.Gray,
-                focusedLeadingIconColor = Color.White,
-                unfocusedLeadingIconColor = Color.White,
-                focusedTrailingIconColor = Color.White,
-                unfocusedTrailingIconColor = Color.White
+                focusedContainerColor = colors.surfaceContainer.copy(alpha = 0.8f),
+                unfocusedContainerColor = colors.surfaceContainer.copy(alpha = 0.6f),
+                focusedTextColor = colors.onSurface,
+                unfocusedTextColor = colors.onSurface,
+                focusedPlaceholderColor = colors.onSurfaceVariant,
+                unfocusedPlaceholderColor = colors.onSurfaceVariant,
+                focusedLeadingIconColor = colors.onSurface,
+                unfocusedLeadingIconColor = colors.onSurface,
+                focusedTrailingIconColor = colors.onSurface,
+                unfocusedTrailingIconColor = colors.onSurface
             )
         )
     }

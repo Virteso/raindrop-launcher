@@ -1,9 +1,5 @@
 package com.infesto.raindrop.ui.components
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -13,16 +9,15 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infesto.raindrop.data.models.AppInfo
 import com.infesto.raindrop.data.models.LauncherItem
-import androidx.core.graphics.createBitmap
 
 @Composable
 fun AppItem(
@@ -33,7 +28,7 @@ fun AppItem(
     showLabel: Boolean = true
 ) {
     ListRow(app.label.takeIf { showLabel }, onClick, onLongClick, modifier) {
-        app.icon?.let { AppIconImage(it, Modifier.size(32.dp)) }
+        app.icon?.let { AppIconImage(it, Modifier.fillMaxSize()) }
     }
 }
 
@@ -46,7 +41,7 @@ fun FolderItem(
     showLabel: Boolean = true
 ) {
     ListRow(folder.label.takeIf { showLabel }, onClick, onLongClick, modifier) {
-        FolderIcon(apps = folder.apps, modifier = Modifier.size(32.dp))
+        FolderIcon(apps = folder.apps, modifier = Modifier.fillMaxSize())
     }
 }
 
@@ -58,7 +53,7 @@ fun AppCheckRow(app: AppInfo, checked: Boolean, onToggle: () -> Unit) {
     }
 }
 
-/** A list row: 32dp icon + optional label + optional trailing content. */
+/** A list row: icon + optional label + optional trailing content, sized and styled by [LocalListStyle]. */
 @Composable
 fun ListRow(
     label: String?,
@@ -68,21 +63,27 @@ fun ListRow(
     trailing: (@Composable () -> Unit)? = null,
     leadingIcon: @Composable () -> Unit
 ) {
+    val style = LocalListStyle.current
+    val scale = style.appScale
     Row(
         modifier = modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp * scale),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(32.dp * scale), contentAlignment = Alignment.Center) {
             leadingIcon()
         }
         if (label != null) {
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(16.dp * scale))
             Text(
                 text = label,
-                fontSize = 16.sp,
+                fontSize = 16.sp * scale,
+                fontFamily = style.font.fontFamily,
+                // Long names are cut to one line instead of growing the row
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f)
             )
@@ -92,18 +93,8 @@ fun ListRow(
 }
 
 @Composable
-fun AppIconImage(drawable: Drawable, modifier: Modifier = Modifier) {
-    val bitmap = remember(drawable) { drawable.toBitmap().asImageBitmap() }
+fun AppIconImage(bitmap: ImageBitmap, modifier: Modifier = Modifier) {
     Image(bitmap = bitmap, contentDescription = null, modifier = modifier)
-}
-
-private fun Drawable.toBitmap(): Bitmap {
-    if (this is BitmapDrawable) return bitmap
-    val bitmap = createBitmap(intrinsicWidth.coerceAtLeast(1), intrinsicHeight.coerceAtLeast(1))
-    val canvas = Canvas(bitmap)
-    setBounds(0, 0, canvas.width, canvas.height)
-    draw(canvas)
-    return bitmap
 }
 
 /**

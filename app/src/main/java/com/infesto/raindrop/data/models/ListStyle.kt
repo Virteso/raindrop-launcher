@@ -1,0 +1,76 @@
+package com.infesto.raindrop.data.models
+
+/** Fonts built into Android (no bundled font files). */
+enum class ListFont(val label: String) {
+    DEFAULT("Default"),
+    LIGHT("Light"),
+    CONDENSED("Condensed"),
+    SERIF("Serif"),
+    MONOSPACE("Monospace"),
+    CURSIVE("Cursive")
+}
+
+/** Font for the app list and alphabet: a built-in one or a font file the user added. */
+sealed interface FontChoice {
+    data class BuiltIn(val font: ListFont) : FontChoice
+    /** A file in the app's private fonts folder. */
+    data class File(val fileName: String) : FontChoice
+
+    /** Stored form: the built-in font's name, or "file:<file name>". */
+    val id: String
+        get() = when (this) {
+            is BuiltIn -> font.name
+            is File -> FILE_PREFIX + fileName
+        }
+
+    companion object {
+        private const val FILE_PREFIX = "file:"
+        val Default: FontChoice = BuiltIn(ListFont.DEFAULT)
+
+        fun fromId(id: String?): FontChoice = when {
+            id == null -> Default
+            id.startsWith(FILE_PREFIX) -> File(id.removePrefix(FILE_PREFIX))
+            else -> ListFont.entries.firstOrNull { it.name == id }?.let { BuiltIn(it) } ?: Default
+        }
+    }
+}
+
+/** User-chosen look of the app list (also favorites and search results) and the alphabet index. */
+data class ListStyle(
+    val font: FontChoice = FontChoice.Default,
+    /** Multiplier for app rows: icon, label and letter headers. */
+    val appScale: Float = 1f,
+    /** Multiplier for the alphabet index letters. */
+    val indexScale: Float = 1f
+) {
+    companion object {
+        val ScaleRange = 0.75f..1.5f
+    }
+}
+
+enum class ThemeColor(val label: String) {
+    DEFAULT("Default"),
+    /** Material You colors from the wallpaper (Android 12+). */
+    WALLPAPER("Wallpaper"),
+    /** Generated from the HSL color in [ThemeSettings]. */
+    CUSTOM("Custom")
+}
+
+/** Colors of the (always dark) theme. */
+data class ThemeSettings(
+    val color: ThemeColor = ThemeColor.DEFAULT,
+    // The custom color as HSL (kept when another color is chosen). Stored as HSL rather than RGB
+    // so the sliders don't drift (e.g. hue isn't lost when saturation is 0).
+    /** 0-360 */
+    val hue: Float = 210f,
+    /** 0-1 */
+    val saturation: Float = 0.6f,
+    /** 0-1 */
+    val lightness: Float = 0.5f,
+    /** Opacity (0 = off) of the black layer behind the app list, search results and settings. */
+    val listBackground: Float = 0f
+) {
+    companion object {
+        val ListBackgroundRange = 0f..0.9f
+    }
+}

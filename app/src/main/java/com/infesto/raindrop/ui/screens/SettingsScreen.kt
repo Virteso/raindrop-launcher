@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.infesto.raindrop.data.models.AppInfo
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.ui.components.AppCheckRow
+import com.infesto.raindrop.ui.theme.LocalLauncherColors
 import com.infesto.raindrop.viewmodel.LauncherViewModel
 
 @Composable
@@ -32,10 +34,18 @@ fun SettingsScreen(viewModel: LauncherViewModel) {
                 viewModel.setLauncherState(LauncherState.MANAGE_HIDDEN)
             }
         }
+        item {
+            SettingsMenuItem(Icons.Default.Edit, "Appearance") {
+                viewModel.setLauncherState(LauncherState.APPEARANCE)
+            }
+        }
     }
 }
 
-/** Transparent scaffold with a title bar and a scrolling list, shared by all settings screens. */
+/**
+ * Scaffold with a title bar and a scrolling list, shared by all settings screens. Drawn over the
+ * wallpaper with the same optional darkened background as the app list.
+ */
 @Composable
 fun SettingsScaffold(
     title: String,
@@ -43,7 +53,9 @@ fun SettingsScaffold(
     content: LazyListScope.() -> Unit
 ) {
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = LocalLauncherColors.current.listBackground,
+        // Explicit: a (semi-)transparent container doesn't imply a text color
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
                 title = { Text(title) },

@@ -17,6 +17,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.infesto.raindrop.data.models.AppFolder
@@ -24,6 +25,7 @@ import com.infesto.raindrop.data.models.AppInfo
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.ui.components.AppItem
 import com.infesto.raindrop.ui.components.FolderIcon
+import com.infesto.raindrop.viewmodel.MAX_NAME_LENGTH
 
 /** Opened folder: shows the folder's apps in a popup card. */
 @Composable
@@ -42,6 +44,8 @@ fun FolderDialog(
                 Text(
                     text = folder.label,
                     style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)
                 )
                 if (folder.apps.isEmpty()) {
@@ -92,6 +96,8 @@ fun FolderContextMenu(
             Text(
                 text = folder.label,
                 style = MaterialTheme.typography.headlineSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .padding(horizontal = 24.dp, vertical = 16.dp)
                     .align(Alignment.CenterHorizontally)
@@ -184,18 +190,21 @@ private fun PickerRow(label: String, onClick: () -> Unit, leading: @Composable (
     }
 }
 
-/** Text input dialog used both for creating and renaming folders. */
+/** Text input dialog for naming folders (create/rename) and renaming apps. */
 @Composable
-fun FolderNameDialog(
+fun NameDialog(
     title: String,
     initialName: String,
     confirmLabel: String,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (String) -> Unit,
+    placeholder: String = "Folder name",
+    /** Whether an empty name can be confirmed (e.g. to restore an app's own name). */
+    allowBlank: Boolean = false
 ) {
-    var name by remember { mutableStateOf(initialName) }
+    var name by remember { mutableStateOf(initialName.take(MAX_NAME_LENGTH)) }
     val focusRequester = remember { FocusRequester() }
-    val canConfirm = name.isNotBlank()
+    val canConfirm = allowBlank || name.isNotBlank()
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
@@ -205,9 +214,10 @@ fun FolderNameDialog(
         text = {
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it },
+                onValueChange = { name = it.take(MAX_NAME_LENGTH) },
                 singleLine = true,
-                placeholder = { Text("Folder name") },
+                placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingText = { Text("${name.length} / $MAX_NAME_LENGTH") },
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Done

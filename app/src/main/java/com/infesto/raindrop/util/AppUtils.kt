@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import com.infesto.raindrop.data.models.AppInfo
 
 /**
@@ -17,7 +19,11 @@ fun getInstalledApps(context: Context): List<AppInfo> {
     // launched via getLaunchIntentForPackage and keyed by package, so keep one entry per package.
     return pm.queryIntentActivities(intent, 0)
         .distinctBy { it.activityInfo.packageName }
-        .map { AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.loadIcon(pm)) }
+        .map {
+            // Rendered once here (off the main thread) rather than every time a row is composed
+            val icon = it.loadIcon(pm).toBitmap().asImageBitmap()
+            AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName, icon)
+        }
         .sortedBy { it.label.lowercase() }
 }
 

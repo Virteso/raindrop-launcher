@@ -1,0 +1,416 @@
+package com.infesto.raindrop.ui.screens
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import com.infesto.raindrop.data.models.ThemeSettings
+import com.infesto.raindrop.ui.theme.LocalLauncherColors
+import com.infesto.raindrop.ui.theme.hexToHsl
+import com.infesto.raindrop.ui.theme.hslToHex
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.infesto.raindrop.data.models.FontChoice
+import com.infesto.raindrop.data.models.LauncherItem
+import com.infesto.raindrop.data.models.LauncherState
+import com.infesto.raindrop.data.models.ListFont
+import com.infesto.raindrop.data.models.ListStyle
+import com.infesto.raindrop.data.models.ThemeColor
+import com.infesto.raindrop.ui.theme.LauncherTheme
+import com.infesto.raindrop.ui.theme.supportsWallpaperColors
+import com.infesto.raindrop.ui.components.IndexLetter
+import com.infesto.raindrop.ui.components.LauncherListItem
+import com.infesto.raindrop.ui.components.LetterHeaderHeight
+import com.infesto.raindrop.ui.components.LocalListStyle
+import com.infesto.raindrop.ui.components.fontFamily
+import com.infesto.raindrop.ui.components.groupByLetter
+import com.infesto.raindrop.viewmodel.LauncherViewModel
+import kotlin.math.roundToInt
+
+/**
+ * Theme, colors, font and sizes. Changes are previewed (the whole screen uses the draft theme) and
+ * only saved when accepted.
+ */
+@Composable
+fun AppearanceScreen(viewModel: LauncherViewModel) {
+    val context = LocalContext.current
+    val saved by viewModel.listStyle.collectAsStateWithLifecycle()
+    val savedTheme by viewModel.theme.collectAsStateWithLifecycle()
+    val fontFiles by viewModel.fontFiles.collectAsStateWithLifecycle()
+    val savedColors by viewModel.savedColors.collectAsStateWithLifecycle()
+    var draft by remember(saved) { mutableStateOf(saved) }
+    var themeDraft by remember(savedTheme) { mutableStateOf(savedTheme) }
+    val changed = draft != saved || themeDraft != savedTheme
+    val alphabeticalItems by viewModel.alphabeticalItems.collectAsStateWithLifecycle()
+    val previewGroup = remember(alphabeticalItems) {
+        groupByLetter(alphabeticalItems) { it.label }.firstOrNull()?.let { [letter, items] -> letter to items.take(3) }
+    }
+
+    val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            viewModel.importFont(uri) { name ->
+                if (name != null) draft = draft.copy(font = FontChoice.File(name))
+                else Toast.makeText(context, "Not a usable font file", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    LauncherTheme(themeDraft) {
+        SettingsScaffold(
+            title = "Appearance",
+            // Same layout as the home screen settings: reset on the left, accept on the right
+            bottomBar = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 24.dp, vertical = 16.dp)
+                ) {
+                    if (changed) {
+                        FilledTonalIconButton(onClick = { draft = saved; themeDraft = savedTheme }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Reset changes")
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    FilledIconButton(onClick = {
+                        viewModel.setListStyle(draft)
+                        viewModel.setTheme(themeDraft)
+                        viewModel.setLauncherState(LauncherState.SETTINGS)
+                    }) {
+                        Icon(Icons.Default.Check, contentDescription = "Accept")
+                    }
+                }
+            }
+        ) {
+            item {
+                CompositionLocalProvider(LocalListStyle provides draft) {
+                    StylePreview(previewGroup)
+                }
+            }
+
+            item { SectionTitle("Color") }
+            ThemeColor.entries
+                .filter { it != ThemeColor.WALLPAPER || supportsWallpaperColors }
+                .forEach { color ->
+                    item(key = "color_$color") {
+                        ChoiceRow(color.label, themeDraft.color == color) { themeDraft = themeDraft.copy(color = color) }
+                    }
+                }
+            if (themeDraft.color == ThemeColor.CUSTOM) {
+                item(key = "color_picker") {
+                    ColorPicker(
+                        theme = themeDraft,
+                        savedColors = savedColors,
+                        onColorChange = { h, s, l ->
+                            themeDraft = themeDraft.copy(hue = h, saturation = s, lightness = l)
+                        },
+                        onSaveColor = viewModel::saveColor,
+                        onRemoveSavedColor = viewModel::removeSavedColor
+                    )
+                }
+            }
+            item(key = "list_background") {
+                PercentSlider(
+                    label = "Darken background (app list & settings)",
+                    value = themeDraft.listBackground,
+                    range = ThemeSettings.ListBackgroundRange,
+                    offText = "Off",
+                    // 5% steps: 0..90% is 18 intervals
+                    steps = 17
+                ) { themeDraft = themeDraft.copy(listBackground = it) }
+            }
+
+            item { SectionTitle("Size") }
+            item {
+                ScaleSlider("App size", draft.appScale) { draft = draft.copy(appScale = it) }
+            }
+            item {
+                ScaleSlider("Alphabet size", draft.indexScale) { draft = draft.copy(indexScale = it) }
+            }
+
+            item { SectionTitle("Font") }
+            ListFont.entries.forEach { font ->
+                val choice = FontChoice.BuiltIn(font)
+                item(key = "font_${choice.id}") {
+                    ChoiceRow(font.label, draft.font == choice, choice.fontFamily) { draft = draft.copy(font = choice) }
+                }
+            }
+            fontFiles.forEach { fileName ->
+                val choice = FontChoice.File(fileName)
+                item(key = "font_${choice.id}") {
+                    ChoiceRow(
+                        label = fileName.substringBeforeLast('.'),
+                        selected = draft.font == choice,
+                        fontFamily = choice.fontFamily,
+                        trailing = {
+                            IconButton(onClick = {
+                                if (draft.font == choice) draft = draft.copy(font = FontChoice.Default)
+                                viewModel.deleteFont(fileName)
+                            }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete font")
+                            }
+                        }
+                    ) { draft = draft.copy(font = choice) }
+                }
+            }
+            item(key = "add_font") {
+                // Font files have no reliable MIME type across file managers, so allow any file;
+                // importing checks that it really is a font
+                SettingsMenuItem(Icons.Default.Add, "Add font file (.ttf, .otf)") { pickFont.launch(arrayOf("*/*")) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceRow(
+    label: String,
+    selected: Boolean,
+    fontFamily: FontFamily? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            fontFamily = fontFamily,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        trailing?.invoke()
+    }
+}
+
+/**
+ * Custom color picker (HSL): hue/saturation/lightness sliders, a hex field and the user's saved
+ * colors. The swatch shows the exact color; theme accents use readable variants of it.
+ */
+@Composable
+private fun ColorPicker(
+    theme: ThemeSettings,
+    savedColors: List<String>,
+    onColorChange: (hue: Float, saturation: Float, lightness: Float) -> Unit,
+    onSaveColor: (String) -> Unit,
+    onRemoveSavedColor: (String) -> Unit
+) {
+    val hex = hslToHex(theme.hue, theme.saturation, theme.lightness)
+    fun applyHex(value: String) = hexToHsl(value)?.let { onColorChange(it[0], it[1], it[2]) }
+
+    Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    // The exact color of the sliders
+                    .background(Color.hsl(theme.hue, theme.saturation, theme.lightness), CircleShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            )
+            Spacer(Modifier.width(16.dp))
+            // Local text so partial input isn't overwritten; follows the sliders when they move
+            var hexText by remember { mutableStateOf(hex) }
+            LaunchedEffect(hex) {
+                val typed = hexToHsl(hexText)?.let { hslToHex(it[0], it[1], it[2]) }
+                if (typed != hex) hexText = hex
+            }
+            OutlinedTextField(
+                value = hexText,
+                onValueChange = { text ->
+                    hexText = text.take(7)
+                    applyHex(hexText)
+                },
+                label = { Text("Hex") },
+                singleLine = true,
+                isError = hexToHsl(hexText) == null,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                    keyboardType = KeyboardType.Ascii
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = { onSaveColor(hex) }, enabled = hex !in savedColors) {
+                Icon(Icons.Default.Add, contentDescription = "Save color")
+            }
+        }
+
+        ColorSlider("Hue", "${theme.hue.roundToInt()}°", theme.hue, 0f..360f) {
+            onColorChange(it, theme.saturation, theme.lightness)
+        }
+        ColorSlider("Saturation", "${(theme.saturation * 100).roundToInt()}%", theme.saturation, 0f..1f) {
+            onColorChange(theme.hue, it, theme.lightness)
+        }
+        ColorSlider("Lightness", "${(theme.lightness * 100).roundToInt()}%", theme.lightness, 0f..1f) {
+            onColorChange(theme.hue, theme.saturation, it)
+        }
+
+        if (savedColors.isNotEmpty()) {
+            Text(
+                "Saved colors (long-press to remove)",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                savedColors.forEach { saved ->
+                    val hsl = hexToHsl(saved) ?: return@forEach
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.hsl(hsl[0], hsl[1], hsl[2]))
+                            .border(
+                                width = if (saved == hex) 3.dp else 1.dp,
+                                color = if (saved == hex) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outline,
+                                shape = CircleShape
+                            )
+                            .combinedClickable(
+                                onClick = { applyHex(saved) },
+                                onLongClick = { onRemoveSavedColor(saved) },
+                                onClickLabel = "Use color $saved",
+                                onLongClickLabel = "Remove saved color"
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(88.dp))
+        val sliderState = remember { SliderState(value = value, trackRange = range) }
+        LaunchedEffect(value) { sliderState.value = value } // follows reset, hex input and saved colors
+        Slider(
+            sliderState,
+            onValueChange = { sliderState.value = it; onValueChange(it) },
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            valueText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(44.dp).padding(start = 8.dp)
+        )
+    }
+}
+
+/** A few rows of the real app list and a piece of the alphabet, drawn with [LocalListStyle]. */
+@Composable
+private fun StylePreview(group: Pair<String, List<LauncherItem>>?) {
+    val style = LocalListStyle.current
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .background(LocalLauncherColors.current.listBackground, shape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (group != null) {
+                val headerStyle = MaterialTheme.typography.titleMedium
+                Text(
+                    text = group.first,
+                    style = headerStyle.copy(
+                        fontSize = headerStyle.fontSize * style.appScale,
+                        fontFamily = style.font.fontFamily
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .height(LetterHeaderHeight * style.appScale)
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .padding(horizontal = 16.dp)
+                )
+                group.second.forEach { item ->
+                    LauncherListItem(item, {}, {}, {}, {})
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.width(40.dp).padding(end = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("A", "B", "C", "D", "E").forEachIndexed { index, letter ->
+                IndexLetter(letter, isActive = index == 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScaleSlider(label: String, value: Float, onValueChange: (Float) -> Unit) =
+    // 5% steps: 75%...150% is 15 intervals, i.e. 14 steps between the ends
+    PercentSlider(label, value, ListStyle.ScaleRange, steps = 14, onValueChange = onValueChange)
+
+@Composable
+private fun PercentSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    /** Shown instead of "0%". */
+    offText: String? = null,
+    onValueChange: (Float) -> Unit
+) {
+    Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        val percent = (value * 100).roundToInt()
+        Text(
+            if (percent == 0 && offText != null) offText else "$percent%",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        val sliderState = remember { SliderState(value = value, steps = steps, trackRange = range) }
+        LaunchedEffect(value) { sliderState.value = value } // follows reset
+        Slider(sliderState, onValueChange = { sliderState.value = it; onValueChange(it) })
+    }
+}

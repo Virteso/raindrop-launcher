@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
@@ -20,6 +21,7 @@ import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.ui.components.AppList
 import com.infesto.raindrop.ui.components.FavoritesHome
 import com.infesto.raindrop.ui.components.LetterHeaderHeight
+import com.infesto.raindrop.ui.components.LocalListStyle
 import com.infesto.raindrop.ui.components.SearchBox
 import com.infesto.raindrop.ui.components.SideIndex
 import com.infesto.raindrop.ui.components.SideIndexWidth
@@ -28,11 +30,12 @@ import com.infesto.raindrop.ui.components.headerIndices
 import com.infesto.raindrop.ui.popups.AppContextMenu
 import com.infesto.raindrop.ui.popups.FolderContextMenu
 import com.infesto.raindrop.ui.popups.FolderDialog
-import com.infesto.raindrop.ui.popups.FolderNameDialog
+import com.infesto.raindrop.ui.popups.NameDialog
 import com.infesto.raindrop.ui.popups.FolderPickerDialog
 import com.infesto.raindrop.ui.components.FavoritesPositionEdit
 import com.infesto.raindrop.ui.popups.HomeAnchorRange
 import com.infesto.raindrop.ui.popups.HomeMenu
+import com.infesto.raindrop.ui.theme.LocalLauncherColors
 import com.infesto.raindrop.util.openAppSettings
 import com.infesto.raindrop.util.uninstallApp
 import com.infesto.raindrop.viewmodel.LauncherViewModel
@@ -82,6 +85,7 @@ fun MainScreen(
     var openFolderId by remember { mutableStateOf<String?>(null) }
     var appForFolderPicker by remember { mutableStateOf<AppInfo?>(null) }
     var folderNameRequest by remember { mutableStateOf<FolderNameRequest?>(null) }
+    var appToRename by remember { mutableStateOf<AppInfo?>(null) }
     var showHomeMenu by remember { mutableStateOf(false) }
     // Non-null while editing the favorites position: the unsaved draft value
     var draftAnchor by remember { mutableStateOf<Float?>(null) }
@@ -96,6 +100,14 @@ fun MainScreen(
     // Leaving the home screen (e.g. home button -> search) cancels position editing
     LaunchedEffect(state) { if (state != LauncherState.MAIN) draftAnchor = null }
     BackHandler(enabled = draftAnchor != null) { draftAnchor = null }
+    // Position editing requested from elsewhere (home screen settings)
+    val editRequested by viewModel.homePositionEditRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(editRequested) {
+        if (editRequested) {
+            draftAnchor = savedAnchor
+            viewModel.homePositionEditStarted()
+        }
+    }
 
     // Favorites (home) and the A-Z list are separate views; the side index switches between them
     val allAppsListState = rememberLazyListState()
@@ -111,7 +123,8 @@ fun MainScreen(
     // Space above the first letter so that, unscrolled, its first app sits at the anchor too
     // (the same place scrubbing puts every letter's first app)
     val allAppsLeadingSpace = with(density) {
-        (anchorY - listTopPaddingPx - LetterHeaderHeight.roundToPx()).coerceAtLeast(0).toDp()
+        val headerHeightPx = (LetterHeaderHeight * LocalListStyle.current.appScale).roundToPx()
+        (anchorY - listTopPaddingPx - headerHeightPx).coerceAtLeast(0).toDp()
     }
 
     val onAppClick: (AppInfo) -> Unit = { launchApp(context, it) }
@@ -159,6 +172,7 @@ fun MainScreen(
             onToggleHidden = { viewModel.toggleHidden(app.packageName) },
             onAddToFolder = { appForFolderPicker = app },
             onRemoveFromFolder = { viewModel.removeFromFolder(app.packageName) },
+            onRename = { appToRename = app },
             onLauncherSettings = { viewModel.setLauncherState(LauncherState.SETTINGS) }
         )
     }
@@ -200,7 +214,7 @@ fun MainScreen(
 
     folderNameRequest?.let { request ->
         val isRename = request is FolderNameRequest.Rename
-        FolderNameDialog(
+        NameDialog(
             title = if (isRename) "Rename folder" else "New folder",
             initialName = (request as? FolderNameRequest.Rename)?.currentName ?: "",
             confirmLabel = if (isRename) "Rename" else "Create",
@@ -216,10 +230,29 @@ fun MainScreen(
         )
     }
 
+    appToRename?.let { app ->
+        NameDialog(
+            title = "Rename app",
+            initialName = app.label,
+            confirmLabel = "Rename",
+            onDismiss = { appToRename = null },
+            onConfirm = { name ->
+                appToRename = null
+                viewModel.renameApp(app.packageName, name)
+            },
+            // Clearing the field restores the app's own name, shown as the hint
+            placeholder = viewModel.originalLabel(app.packageName) ?: app.label,
+            allowBlank = true
+        )
+    }
+
     Box(modifier = Modifier
         .fillMaxSize()
         .onSizeChanged { screenHeight = it.height }
     ) {
+        // Optional black layer behind the app list and search results (fades with the views).
+        // Applied before AppList's own modifiers, so it's full-screen and outside the edge fade.
+        val listBackground = Modifier.background(LocalLauncherColors.current.listBackground)
         Crossfade(
             targetState = state,
             animationSpec = tween(durationMillis = 300),
@@ -233,7 +266,8 @@ fun MainScreen(
                         showHeaders = false,
                         isSearchActive = true,
                         onAppClick = onAppClick,
-                        onAppLongClick = onAppLongClick
+                        onAppLongClick = onAppLongClick,
+                        modifier = listBackground
                     )
                 }
                 LauncherState.ALL_APPS -> {
@@ -247,10 +281,12 @@ fun MainScreen(
                         onFolderClick = onFolderClick,
                         onFolderLongClick = onFolderLongClick,
                         listState = allAppsListState,
-                        activeLetter = scrubLetter,
+                        // Lambda: read only while drawing, so scrubbing doesn't recompose this screen
+                        activeLetter = { scrubLetter },
                         endPadding = SideIndexWidth,
                         leadingSpace = allAppsLeadingSpace,
-                        onLauncherSettings = { viewModel.setLauncherState(LauncherState.SETTINGS) }
+                        onLauncherSettings = { viewModel.setLauncherState(LauncherState.SETTINGS) },
+                        modifier = listBackground
                     )
                 }
                 LauncherState.MAIN -> {

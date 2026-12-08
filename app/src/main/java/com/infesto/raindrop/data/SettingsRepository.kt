@@ -6,6 +6,10 @@ import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.infesto.raindrop.data.models.AppFolder
 import com.infesto.raindrop.data.models.LauncherItem
+import com.infesto.raindrop.data.models.FontChoice
+import com.infesto.raindrop.data.models.ListStyle
+import com.infesto.raindrop.data.models.ThemeColor
+import com.infesto.raindrop.data.models.ThemeSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -34,6 +38,24 @@ class SettingsRepository(private val context: Context) {
     private fun folderNameKey(id: String) = stringPreferencesKey("folder_name_$id")
     private fun folderAppsKey(id: String) = stringPreferencesKey("folder_apps_$id")
 
+    // List style. The font is a FontChoice id: a built-in font name or "file:<name>"
+    private val listFontKey = stringPreferencesKey("list_font")
+    private val appScaleKey = floatPreferencesKey("app_scale")
+    private val indexScaleKey = floatPreferencesKey("index_scale")
+
+    // Theme
+    private val themeColorKey = stringPreferencesKey("theme_color")
+    private val themeHueKey = floatPreferencesKey("theme_hue")
+    private val themeSaturationKey = floatPreferencesKey("theme_saturation")
+    private val themeLightnessKey = floatPreferencesKey("theme_lightness")
+    private val listBackgroundKey = floatPreferencesKey("list_background")
+    /** User-saved colors, comma-separated hex ("#RRGGBB"). */
+    private val savedColorsKey = stringPreferencesKey("saved_colors")
+
+    /** Custom app names: one key per renamed app, "app_name_<package>". */
+    private val appNamePrefix = "app_name_"
+    private fun appNameKey(packageName: String) = stringPreferencesKey(appNamePrefix + packageName)
+
     private val data = context.dataStore.data
 
     val favoritesFlow: Flow<List<String>> = data.map { it.list(favoritesKey) }
@@ -42,10 +64,79 @@ class SettingsRepository(private val context: Context) {
     val homeAnchorFlow: Flow<Float> = data.map { it[homeAnchorKey] ?: DEFAULT_HOME_ANCHOR }
     val showFavoriteLabelsFlow: Flow<Boolean> = data.map { it[showFavoriteLabelsKey] ?: true }
     val showHomeIndexFlow: Flow<Boolean> = data.map { it[showHomeIndexKey] ?: true }
+    val listStyleFlow: Flow<ListStyle> = data.map { prefs ->
+        ListStyle(
+            font = FontChoice.fromId(prefs[listFontKey]),
+            appScale = prefs[appScaleKey] ?: 1f,
+            indexScale = prefs[indexScaleKey] ?: 1f
+        )
+    }
+    val themeFlow: Flow<ThemeSettings> = data.map { prefs ->
+        val defaults = ThemeSettings()
+        ThemeSettings(
+            color = ThemeColor.entries.firstOrNull { it.name == prefs[themeColorKey] } ?: defaults.color,
+            hue = prefs[themeHueKey] ?: defaults.hue,
+            saturation = prefs[themeSaturationKey] ?: defaults.saturation,
+            lightness = prefs[themeLightnessKey] ?: defaults.lightness,
+            listBackground = prefs[listBackgroundKey] ?: defaults.listBackground
+        )
+    }
+    val savedColorsFlow: Flow<List<String>> = data.map { it.list(savedColorsKey) }
+    /** Package name -> custom name. */
+    val customNamesFlow: Flow<Map<String, String>> = data.map { prefs ->
+        prefs.asMap().entries
+            .filter { it.key.name.startsWith(appNamePrefix) }
+            .associate { it.key.name.removePrefix(appNamePrefix) to it.value as String }
+    }
 
     suspend fun setHomeAnchor(fraction: Float) = set(homeAnchorKey, fraction)
     suspend fun setShowFavoriteLabels(show: Boolean) = set(showFavoriteLabelsKey, show)
     suspend fun setShowHomeIndex(show: Boolean) = set(showHomeIndexKey, show)
+
+    suspend fun setListStyle(style: ListStyle) {
+        context.dataStore.edit {
+            it[listFontKey] = style.font.id
+            it[appScaleKey] = style.appScale
+            it[indexScaleKey] = style.indexScale
+        }
+    }
+
+    suspend fun setTheme(theme: ThemeSettings) {
+        context.dataStore.edit {
+            it[themeColorKey] = theme.color.name
+            it[themeHueKey] = theme.hue
+            it[themeSaturationKey] = theme.saturation
+            it[themeLightnessKey] = theme.lightness
+            it[listBackgroundKey] = theme.listBackground
+        }
+    }
+
+    suspend fun updateSavedColors(transform: (List<String>) -> List<String>) {
+        context.dataStore.edit { it[savedColorsKey] = transform(it.list(savedColorsKey)).joinToString(",") }
+    }
+
+    /** Switches back to the default font if [fileName] is the chosen one (e.g. it was deleted). */
+    suspend fun clearFontIfChosen(fileName: String) {
+        context.dataStore.edit {
+            if (it[listFontKey] == FontChoice.File(fileName).id) it[listFontKey] = FontChoice.Default.id
+        }
+    }
+
+    /** Removes the custom names of apps not in [packageNames] (i.e. uninstalled ones). */
+    suspend fun retainCustomNames(packageNames: Set<String>) {
+        context.dataStore.edit { prefs ->
+            prefs.asMap().keys
+                .filter { it.name.startsWith(appNamePrefix) && it.name.removePrefix(appNamePrefix) !in packageNames }
+                .forEach { prefs.remove(it) }
+        }
+    }
+
+    /** Sets a custom name for an app, or removes it when [name] is null. */
+    suspend fun setCustomName(packageName: String, name: String?) {
+        context.dataStore.edit {
+            if (name == null) it.remove(appNameKey(packageName)) else it[appNameKey(packageName)] = name
+        }
+    }
 
     suspend fun updateFavorites(transform: (List<String>) -> List<String>) {
         context.dataStore.edit { it[favoritesKey] = transform(it.list(favoritesKey)).joinToString(",") }

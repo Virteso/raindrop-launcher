@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,7 +30,6 @@ import com.infesto.raindrop.ui.components.FavoritesHome
 import com.infesto.raindrop.ui.components.SideIndex
 import com.infesto.raindrop.ui.components.SideIndexWidth
 import com.infesto.raindrop.ui.components.groupByLetter
-import com.infesto.raindrop.ui.popups.HomeAnchorRange
 import com.infesto.raindrop.viewmodel.LauncherViewModel
 import kotlin.math.roundToInt
 
@@ -38,11 +38,10 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
     val savedAnchor by viewModel.homeAnchor.collectAsStateWithLifecycle()
     val savedShowLabels by viewModel.showFavoriteLabels.collectAsStateWithLifecycle()
     val savedShowIndex by viewModel.showHomeIndex.collectAsStateWithLifecycle()
-    // Drafts: shown in the preview, only saved when accepted
-    var anchor by remember(savedAnchor) { mutableFloatStateOf(savedAnchor) }
+    // Drafts: shown in the preview, only saved when accepted. The position is edited on the home screen itself.
     var showLabels by remember(savedShowLabels) { mutableStateOf(savedShowLabels) }
     var showIndex by remember(savedShowIndex) { mutableStateOf(savedShowIndex) }
-    val changed = anchor != savedAnchor || showLabels != savedShowLabels || showIndex != savedShowIndex
+    val changed = showLabels != savedShowLabels || showIndex != savedShowIndex
     val favoriteItems by viewModel.favoriteItems.collectAsStateWithLifecycle()
     val alphabeticalItems by viewModel.alphabeticalItems.collectAsStateWithLifecycle()
     val indexLetters = remember(alphabeticalItems) {
@@ -62,7 +61,6 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
             ) {
                 if (changed) {
                     FilledTonalIconButton(onClick = {
-                        anchor = savedAnchor
                         showLabels = savedShowLabels
                         showIndex = savedShowIndex
                     }) {
@@ -71,7 +69,6 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
                 }
                 Spacer(Modifier.weight(1f))
                 FilledIconButton(onClick = {
-                    viewModel.setHomeAnchor(anchor)
                     viewModel.setShowFavoriteLabels(showLabels)
                     viewModel.setShowHomeIndex(showIndex)
                     viewModel.setLauncherState(LauncherState.MAIN)
@@ -86,7 +83,7 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
                 HomePreview(
                     items = favoriteItems,
                     indexLetters = indexLetters,
-                    anchor = anchor,
+                    anchor = savedAnchor,
                     showLabels = showLabels,
                     showIndex = showIndex,
                     modifier = Modifier.fillMaxWidth(0.45f)
@@ -94,16 +91,9 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
             }
         }
         item {
-            Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Text("Favorites position", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "${(anchor * 100).roundToInt()}% from the top",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                val sliderState = remember { SliderState(value = anchor, trackRange = HomeAnchorRange) }
-                LaunchedEffect(anchor) { sliderState.value = anchor } // follows reset
-                Slider(sliderState, onValueChange = { sliderState.value = it; anchor = it })
+            // Opens the home screen with the position bar, where the favorites are dragged into place
+            SettingsMenuItem(Icons.Default.Home, "Edit favorites position") {
+                viewModel.editHomePosition()
             }
         }
         item { SwitchRow("Show favorite app names", showLabels) { showLabels = it } }

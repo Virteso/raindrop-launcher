@@ -1,7 +1,6 @@
 package com.infesto.raindrop.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,8 +21,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.infesto.raindrop.data.models.AppInfo
 import com.infesto.raindrop.data.models.LauncherItem
+import kotlinx.coroutines.flow.collectLatest
 
-/** Fixed height of letter headers, so scroll positions can be computed without measuring. */
+/** Fraction of the list height faded out at the top and bottom edges. */
+private const val EdgeFade = 0.1f
+
+/**
+ * Fixed height of letter headers (times [ListStyle.appScale][com.infesto.raindrop.data.models.ListStyle.appScale]),
+ * so scroll positions can be computed without measuring.
+ */
 val LetterHeaderHeight = 40.dp
 
 /** Groups items by the first letter of [label] (non-letters under "#", sorted last). */
@@ -56,18 +62,24 @@ fun AppList(
     onFolderClick: (LauncherItem.Folder) -> Unit = {},
     onFolderLongClick: (LauncherItem.Folder) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
-    /** While set, entries under other letters are faded out. */
-    activeLetter: String? = null,
+    /**
+     * Letter being scrubbed, if any; entries under other letters are hidden meanwhile. A lambda so
+     * it's only read while drawing: scrubbing then never recomposes the list.
+     */
+    activeLetter: () -> String? = { null },
     endPadding: Dp = 0.dp,
     /** Empty space above the first header (headers only), so early letters can reach the scrub anchor. */
     leadingSpace: Dp = 0.dp,
     /** If set (headers only), a "Raindrop settings" entry is added as the last item. */
     onLauncherSettings: (() -> Unit)? = null
 ) {
-    val topFade = 0.1f
-    val bottomFade = 0.1f
     val groups = remember(items, showHeaders) {
         if (showHeaders) groupByLetter(items) { it.label } else emptyList()
+    }
+    val letterAlpha = rememberLetterAlpha(activeLetter)
+    val style = LocalListStyle.current
+    val headerTextStyle = MaterialTheme.typography.titleMedium.let {
+        it.copy(fontSize = it.fontSize * style.appScale, fontFamily = style.font.fontFamily)
     }
 
     LazyColumn(
@@ -75,18 +87,25 @@ fun AppList(
         modifier = modifier
             .fillMaxSize()
             .padding(end = endPadding)
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            // Edge fade, skipped while scrubbing: the offscreen layer it needs is costly when the
+            // list jumps every few frames. Both reads happen in the draw phase (no recomposition).
+            .graphicsLayer {
+                compositingStrategy =
+                    if (activeLetter() == null) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+            }
             .drawWithContent {
                 drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        topFade to Color.Black,
-                        1f - bottomFade to Color.Black,
-                        1f to Color.Transparent
-                    ),
-                    blendMode = BlendMode.DstIn
-                )
+                if (activeLetter() == null) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            EdgeFade to Color.Black,
+                            1f - EdgeFade to Color.Black,
+                            1f to Color.Transparent
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
             },
         contentPadding = PaddingValues(
             top = innerPadding.calculateTopPadding() + (if (isSearchActive) 60.dp else 16.dp),
@@ -101,36 +120,33 @@ fun AppList(
             item(key = "leading_space") { Spacer(Modifier.height(leadingSpace)) }
             groups.forEach { [header, group] ->
                 item(key = "header_$header") {
-                    val alpha = letterAlpha(header, activeLetter)
                     Text(
                         text = header,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = headerTextStyle,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .graphicsLayer { this.alpha = alpha() }
-                            .height(LetterHeaderHeight)
+                            .graphicsLayer { alpha = letterAlpha(header) }
+                            .height(LetterHeaderHeight * style.appScale)
                             .wrapContentHeight(Alignment.CenterVertically)
                             .padding(horizontal = 16.dp)
                     )
                 }
                 items(group, key = { it.key }) { item ->
-                    val alpha = letterAlpha(header, activeLetter)
                     LauncherListItem(
                         item, onAppClick, onAppLongClick, onFolderClick, onFolderLongClick,
-                        Modifier.graphicsLayer { this.alpha = alpha() }
+                        Modifier.graphicsLayer { alpha = letterAlpha(header) }
                     )
                 }
             }
             if (onLauncherSettings != null) {
                 item(key = "launcher_settings") {
                     // Not under any letter, so it's hidden while scrubbing like other letters
-                    val alpha = letterAlpha("", activeLetter)
                     ListRow(
                         label = "Raindrop settings",
                         onClick = onLauncherSettings,
                         onLongClick = null,
                         modifier = Modifier
-                            .graphicsLayer { this.alpha = alpha() }
+                            .graphicsLayer { alpha = letterAlpha("") }
                             .padding(top = 16.dp)
                     ) {
                         Icon(
@@ -146,20 +162,36 @@ fun AppList(
 }
 
 /**
- * Alpha for list entries under [letter]: while scrubbing, only the active letter is shown (instantly,
- * no animation); after release everything fades back in. Returned as a lambda so it's read in the
- * draw phase (no recomposition per frame).
+ * Returns the alpha for list entries under a letter: while scrubbing, only the active letter is shown
+ * (instantly, no animation); after release the others fade back in. One shared animation for the
+ * whole list, and the result is meant to be called in the draw phase (graphicsLayer).
  */
 @Composable
-private fun letterAlpha(letter: String, activeLetter: String?): () -> Float {
-    val scrubbing = activeLetter != null
-    val visible = !scrubbing || activeLetter == letter
-    val fadeIn = animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = if (scrubbing) snap() else tween(durationMillis = 300),
-        label = "letterFadeIn"
-    )
-    return { if (scrubbing) (if (visible) 1f else 0f) else fadeIn.value }
+private fun rememberLetterAlpha(activeLetter: () -> String?): (String) -> Float {
+    val currentActiveLetter by rememberUpdatedState(activeLetter)
+    val fadeIn = remember { Animatable(1f) }
+    // The letter that stays visible while the rest fades back in
+    var lastLetter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { currentActiveLetter() }.collectLatest { letter ->
+            if (letter != null) {
+                lastLetter = letter
+                fadeIn.snapTo(0f)
+            } else {
+                fadeIn.animateTo(1f, tween(durationMillis = 300))
+            }
+        }
+    }
+    return remember {
+        { letter ->
+            val active = currentActiveLetter()
+            when {
+                active != null -> if (active == letter) 1f else 0f
+                letter == lastLetter -> 1f
+                else -> fadeIn.value
+            }
+        }
+    }
 }
 
 @Composable

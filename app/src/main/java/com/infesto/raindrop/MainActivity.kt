@@ -20,11 +20,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.ui.components.DefaultLauncherDialog
+import com.infesto.raindrop.ui.components.LocalListStyle
+import com.infesto.raindrop.ui.screens.AppearanceScreen
 import com.infesto.raindrop.ui.screens.HomeSettingsScreen
 import com.infesto.raindrop.ui.screens.MainScreen
 import com.infesto.raindrop.ui.screens.ManageFavoritesScreen
 import com.infesto.raindrop.ui.screens.ManageHiddenScreen
 import com.infesto.raindrop.ui.screens.SettingsScreen
+import com.infesto.raindrop.ui.theme.LauncherTheme
 import com.infesto.raindrop.util.isDefaultLauncher
 import com.infesto.raindrop.viewmodel.LauncherViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,7 +54,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawableResource(android.R.color.transparent)
-        
+
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
@@ -66,10 +69,12 @@ class MainActivity : ComponentActivity() {
         registerReceiver(packageReceiver, filter)
         
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            val theme by viewModel.theme.collectAsStateWithLifecycle()
+            LauncherTheme(theme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Color.Transparent
+                    color = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onBackground
                 ) {
                     LauncherApp(homeButtonPressedFlow, activityResumedFlow, viewModel)
                 }
@@ -109,6 +114,7 @@ fun LauncherApp(
     viewModel: LauncherViewModel
 ) {
     val state by viewModel.currentState.collectAsStateWithLifecycle()
+    val listStyle by viewModel.listStyle.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
     var showDefaultLauncherDialog by remember { mutableStateOf(false) }
 
@@ -137,7 +143,8 @@ fun LauncherApp(
     BackHandler(enabled = state != LauncherState.MAIN) {
         viewModel.setLauncherState(
             when (state) {
-                LauncherState.MANAGE_FAVORITES, LauncherState.MANAGE_HIDDEN -> LauncherState.SETTINGS
+                LauncherState.MANAGE_FAVORITES, LauncherState.MANAGE_HIDDEN, LauncherState.APPEARANCE ->
+                    LauncherState.SETTINGS
                 else -> LauncherState.MAIN
             }
         )
@@ -151,13 +158,17 @@ fun LauncherApp(
         when (state) {
             LauncherState.SETTINGS -> SettingsScreen(viewModel = viewModel)
             LauncherState.HOME_SETTINGS -> HomeSettingsScreen(viewModel = viewModel)
+            LauncherState.APPEARANCE -> AppearanceScreen(viewModel = viewModel)
             LauncherState.MANAGE_FAVORITES -> ManageFavoritesScreen(viewModel = viewModel)
             LauncherState.MANAGE_HIDDEN -> ManageHiddenScreen(viewModel = viewModel)
             else -> {
-                MainScreen(
-                    viewModel = viewModel,
-                    focusRequester = focusRequester
-                )
+                // Only the launcher itself is styled; settings screens keep the default look
+                CompositionLocalProvider(LocalListStyle provides listStyle) {
+                    MainScreen(
+                        viewModel = viewModel,
+                        focusRequester = focusRequester
+                    )
+                }
             }
         }
     }

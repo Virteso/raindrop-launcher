@@ -52,7 +52,9 @@ data class ListStyle(
     val appScale: Float = 1f,
     /** Multiplier for the alphabet index letters. */
     val indexScale: Float = 1f,
-    val iconShape: IconShape = IconShape.SYSTEM
+    val iconShape: IconShape = IconShape.SYSTEM,
+    /** Alphabet on the left and app icons on the right. */
+    val mirrored: Boolean = false
 ) {
     companion object {
         val ScaleRange = 0.75f..1.5f
@@ -67,9 +69,19 @@ enum class ThemeColor(val label: String) {
     CUSTOM("Custom")
 }
 
+/** Style of the status and navigation bars, named like themes: a light bar has dark icons. */
+enum class SystemBarIcons(val label: String) {
+    /** Like the device's theme: dark icons in light mode, light icons in dark mode. */
+    DEVICE("Follow device"),
+    LIGHT("Light (dark icons)"),
+    DARK("Dark (light icons)")
+}
+
 /** Colors of the (always dark) theme. */
 data class ThemeSettings(
     val color: ThemeColor = ThemeColor.DEFAULT,
+    // Dark (light icons) by default: matches the dark launcher, as before this setting existed
+    val systemBarIcons: SystemBarIcons = SystemBarIcons.DARK,
     // The custom color as HSL (kept when another color is chosen). Stored as HSL rather than RGB
     // so the sliders don't drift (e.g. hue isn't lost when saturation is 0).
     /** 0-360 */

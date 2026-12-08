@@ -32,6 +32,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,7 @@ import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.data.models.ListFont
 import com.infesto.raindrop.data.models.ListStyle
+import com.infesto.raindrop.data.models.SystemBarIcons
 import com.infesto.raindrop.data.models.ThemeColor
 import com.infesto.raindrop.ui.theme.LauncherTheme
 import com.infesto.raindrop.ui.theme.supportsWallpaperColors
@@ -99,6 +102,14 @@ fun ThemeSettingsScreen(viewModel: LauncherViewModel) {
                 steps = 17
             ) { drafts.theme = drafts.theme.copy(listBackground = it) }
         }
+        item { SectionTitle("Status bar") }
+        SystemBarIcons.entries.forEach { icons ->
+            item(key = "bar_icons_$icons") {
+                ChoiceRow(icons.label, drafts.theme.systemBarIcons == icons) {
+                    drafts.theme = drafts.theme.copy(systemBarIcons = icons)
+                }
+            }
+        }
     }
 }
 
@@ -121,7 +132,7 @@ fun AlphabetSettingsScreen(viewModel: LauncherViewModel) {
     }
 }
 
-/** App rows: size, icon shape and the font of app names. */
+/** App rows: size, layout side, icon shape and the font of app names. */
 @Composable
 fun AppSettingsScreen(viewModel: LauncherViewModel) {
     val drafts = rememberStyleDrafts(viewModel)
@@ -132,6 +143,11 @@ fun AppSettingsScreen(viewModel: LauncherViewModel) {
     StyleSettingsScaffold(viewModel, "Apps", drafts) {
         item {
             ScaleSlider("App size", drafts.style.appScale) { drafts.style = drafts.style.copy(appScale = it) }
+        }
+        item {
+            SwitchRow("Mirror (alphabet left, icons right)", drafts.style.mirrored) {
+                drafts.style = drafts.style.copy(mirrored = it)
+            }
         }
         item { SectionTitle("Icon shape") }
         IconShape.entries.forEach { shape ->
@@ -222,7 +238,11 @@ private fun StyleSettingsScaffold(
             }
         ) {
             item {
-                CompositionLocalProvider(LocalListStyle provides drafts.style) {
+                val direction = if (drafts.style.mirrored) LayoutDirection.Rtl else LocalLayoutDirection.current
+                CompositionLocalProvider(
+                    LocalListStyle provides drafts.style,
+                    LocalLayoutDirection provides direction
+                ) {
                     StylePreview(previewGroup)
                 }
             }

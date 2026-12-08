@@ -26,7 +26,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.LauncherState
+import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.ui.components.FavoritesHome
+import com.infesto.raindrop.ui.components.LocalListStyle
+import com.infesto.raindrop.ui.components.listStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.infesto.raindrop.ui.components.SideIndex
 import com.infesto.raindrop.ui.components.SideIndexWidth
 import com.infesto.raindrop.ui.components.groupByLetter
@@ -36,6 +41,8 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeSettingsScreen(viewModel: LauncherViewModel) {
     val savedAnchor by viewModel.homeAnchor.collectAsStateWithLifecycle()
+    val savedSideInset by viewModel.homeSideInset.collectAsStateWithLifecycle()
+    val listStyle by viewModel.listStyle.collectAsStateWithLifecycle()
     val savedShowLabels by viewModel.showFavoriteLabels.collectAsStateWithLifecycle()
     val savedShowIndex by viewModel.showHomeIndex.collectAsStateWithLifecycle()
     // Drafts: shown in the preview, only saved when accepted. The position is edited on the home screen itself.
@@ -83,7 +90,9 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
                 HomePreview(
                     items = favoriteItems,
                     indexLetters = indexLetters,
+                    listStyle = listStyle,
                     anchor = savedAnchor,
+                    sideInset = savedSideInset,
                     showLabels = showLabels,
                     showIndex = showIndex,
                     modifier = Modifier.fillMaxWidth(0.45f)
@@ -107,7 +116,7 @@ fun HomeSettingsScreen(viewModel: LauncherViewModel) {
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -128,7 +137,9 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
 private fun HomePreview(
     items: List<LauncherItem>,
     indexLetters: List<String>,
+    listStyle: ListStyle,
     anchor: Float,
+    sideInset: Float,
     showLabels: Boolean,
     showIndex: Boolean,
     modifier: Modifier = Modifier
@@ -139,26 +150,33 @@ private fun HomePreview(
     val shape = RoundedCornerShape(12.dp)
 
     Box(modifier = modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape).clip(shape)) {
-        Box(modifier = Modifier.scaledFrom(screenSize)) {
-            FavoritesHome(
-                items = items,
-                topFraction = anchor,
-                endPadding = SideIndexWidth,
-                onAppClick = {},
-                onAppLongClick = {},
-                onFolderClick = {},
-                onFolderLongClick = {},
-                onBackgroundLongPress = {},
-                showLabels = showLabels
-            )
-            SideIndex(
-                letters = indexLetters,
-                top = with(LocalDensity.current) { (screenSize.height * anchor).toDp() },
-                bottom = insets.calculateBottomPadding() + 16.dp,
-                onLetterSelected = {},
-                onScrubEnd = {},
-                lettersVisible = showIndex
-            )
+        // Same style and mirroring as the real home screen
+        CompositionLocalProvider(
+            LocalListStyle provides listStyle,
+            LocalLayoutDirection provides if (listStyle.mirrored) LayoutDirection.Rtl else LocalLayoutDirection.current
+        ) {
+            Box(modifier = Modifier.scaledFrom(screenSize)) {
+                FavoritesHome(
+                    items = items,
+                    topFraction = anchor,
+                    startPadding = listStartPadding(sideInset),
+                    endPadding = SideIndexWidth,
+                    onAppClick = {},
+                    onAppLongClick = {},
+                    onFolderClick = {},
+                    onFolderLongClick = {},
+                    onBackgroundLongPress = {},
+                    showLabels = showLabels
+                )
+                SideIndex(
+                    letters = indexLetters,
+                    top = with(LocalDensity.current) { (screenSize.height * anchor).toDp() },
+                    bottom = insets.calculateBottomPadding() + 16.dp,
+                    onLetterSelected = {},
+                    onScrubEnd = {},
+                    lettersVisible = showIndex
+                )
+            }
         }
         Box(
             modifier = Modifier

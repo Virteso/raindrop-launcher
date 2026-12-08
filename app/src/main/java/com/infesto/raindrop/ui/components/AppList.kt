@@ -67,6 +67,7 @@ fun AppList(
      * it's only read while drawing: scrubbing then never recomposes the list.
      */
     activeLetter: () -> String? = { null },
+    startPadding: Dp = 0.dp,
     endPadding: Dp = 0.dp,
     /** Empty space above the first header (headers only), so early letters can reach the scrub anchor. */
     leadingSpace: Dp = 0.dp,
@@ -86,7 +87,7 @@ fun AppList(
         state = listState,
         modifier = modifier
             .fillMaxSize()
-            .padding(end = endPadding)
+            .padding(start = startPadding, end = endPadding)
             // Edge fade, skipped while scrubbing: the offscreen layer it needs is costly when the
             // list jumps every few frames. Both reads happen in the draw phase (no recomposition).
             .graphicsLayer {

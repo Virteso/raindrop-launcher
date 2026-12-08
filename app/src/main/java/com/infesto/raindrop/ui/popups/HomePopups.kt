@@ -33,3 +33,6 @@ fun HomeMenu(
 
 /** Range the favorites start position can be set to (fraction of screen height from the top). */
 val HomeAnchorRange = 0.05f..0.75f
+
+/** Range of the extra distance (dp) of the favorites and app list from the screen side. */
+val HomeSideInsetRange = 0f..96f

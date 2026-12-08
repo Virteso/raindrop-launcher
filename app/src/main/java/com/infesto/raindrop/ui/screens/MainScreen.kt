@@ -3,6 +3,7 @@ package com.infesto.raindrop.ui.screens
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infesto.raindrop.data.models.AppInfo
@@ -24,6 +27,7 @@ import com.infesto.raindrop.ui.components.LetterHeaderHeight
 import com.infesto.raindrop.ui.components.LocalListStyle
 import com.infesto.raindrop.ui.components.SearchBox
 import com.infesto.raindrop.ui.components.SideIndex
+import com.infesto.raindrop.ui.components.listStartPadding
 import com.infesto.raindrop.ui.components.SideIndexWidth
 import com.infesto.raindrop.ui.components.groupByLetter
 import com.infesto.raindrop.ui.components.headerIndices
@@ -34,6 +38,7 @@ import com.infesto.raindrop.ui.popups.NameDialog
 import com.infesto.raindrop.ui.popups.FolderPickerDialog
 import com.infesto.raindrop.ui.components.FavoritesPositionEdit
 import com.infesto.raindrop.ui.popups.HomeAnchorRange
+import com.infesto.raindrop.ui.popups.HomeSideInsetRange
 import com.infesto.raindrop.ui.popups.HomeMenu
 import com.infesto.raindrop.ui.theme.LocalLauncherColors
 import com.infesto.raindrop.util.openAppSettings
@@ -45,6 +50,9 @@ private sealed interface FolderNameRequest {
     data class Create(val packageName: String?, val hideFromList: Boolean) : FolderNameRequest
     data class Rename(val folderId: String, val currentName: String) : FolderNameRequest
 }
+
+/** Favorites position: [anchor] is a fraction of the screen height, [sideInset] is in dp. */
+private data class HomePosition(val anchor: Float, val sideInset: Float)
 
 /** First entry of the side index: jumps back to favorites (the home screen). */
 internal const val FAVORITES_MARK = "★"
@@ -70,6 +78,7 @@ fun MainScreen(
     val hidden by viewModel.hidden.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     val savedAnchor by viewModel.homeAnchor.collectAsStateWithLifecycle()
+    val savedSideInset by viewModel.homeSideInset.collectAsStateWithLifecycle()
     val showFavoriteLabels by viewModel.showFavoriteLabels.collectAsStateWithLifecycle()
     val showHomeIndex by viewModel.showHomeIndex.collectAsStateWithLifecycle()
 
@@ -87,24 +96,28 @@ fun MainScreen(
     var folderNameRequest by remember { mutableStateOf<FolderNameRequest?>(null) }
     var appToRename by remember { mutableStateOf<AppInfo?>(null) }
     var showHomeMenu by remember { mutableStateOf(false) }
-    // Non-null while editing the favorites position: the unsaved draft value
-    var draftAnchor by remember { mutableStateOf<Float?>(null) }
+    // Non-null while editing the favorites position: the unsaved draft
+    var draftPosition by remember { mutableStateOf<HomePosition?>(null) }
+    val savedPosition = HomePosition(savedAnchor, savedSideInset)
+    val position = draftPosition ?: savedPosition
     val innerPadding = WindowInsets.systemBars.asPaddingValues()
 
     /**
      * Fraction of the screen height (from the top) where the first favorite starts, and where the
      * first app of a letter is placed when scrubbing.
      */
-    val anchorFraction = draftAnchor ?: savedAnchor
+    val anchorFraction = position.anchor
+    val mirrored = LocalListStyle.current.mirrored
+    val listStartPadding = listStartPadding(position.sideInset)
 
     // Leaving the home screen (e.g. home button -> search) cancels position editing
-    LaunchedEffect(state) { if (state != LauncherState.MAIN) draftAnchor = null }
-    BackHandler(enabled = draftAnchor != null) { draftAnchor = null }
+    LaunchedEffect(state) { if (state != LauncherState.MAIN) draftPosition = null }
+    BackHandler(enabled = draftPosition != null) { draftPosition = null }
     // Position editing requested from elsewhere (home screen settings)
     val editRequested by viewModel.homePositionEditRequested.collectAsStateWithLifecycle()
     LaunchedEffect(editRequested) {
         if (editRequested) {
-            draftAnchor = savedAnchor
+            draftPosition = savedPosition
             viewModel.homePositionEditStarted()
         }
     }
@@ -115,6 +128,8 @@ fun MainScreen(
     val letterHeaderIndices = remember(letterGroups) { headerIndices(letterGroups) }
     val indexLetters = remember(letterGroups) { listOf(FAVORITES_MARK) + letterGroups.map { it.first } }
     var scrubLetter by remember { mutableStateOf<String?>(null) }
+    // Derived: only changes when scrubbing starts/ends, not per letter (no recomposition per letter)
+    val isScrubbing by remember { derivedStateOf { scrubLetter != null } }
     var screenHeight by remember { mutableIntStateOf(0) }
     // Must match AppList's top content padding (non-search)
     val density = LocalDensity.current
@@ -135,7 +150,7 @@ fun MainScreen(
     if (showHomeMenu) {
         HomeMenu(
             onDismiss = { showHomeMenu = false },
-            onEditPosition = { draftAnchor = savedAnchor },
+            onEditPosition = { draftPosition = savedPosition },
             onHomeSettings = { viewModel.setLauncherState(LauncherState.HOME_SETTINGS) },
             onLauncherSettings = { viewModel.setLauncherState(LauncherState.SETTINGS) }
         )
@@ -253,96 +268,112 @@ fun MainScreen(
         // Optional black layer behind the app list and search results (fades with the views).
         // Applied before AppList's own modifiers, so it's full-screen and outside the edge fade.
         val listBackground = Modifier.background(LocalLauncherColors.current.listBackground)
-        Crossfade(
-            targetState = state,
-            animationSpec = tween(durationMillis = 300),
-            label = "ScreenTransition"
-        ) { currentState ->
-            when (currentState) {
-                LauncherState.SEARCH -> {
-                    AppList(
-                        items = searchItems,
-                        innerPadding = innerPadding,
-                        showHeaders = false,
-                        isSearchActive = true,
-                        onAppClick = onAppClick,
-                        onAppLongClick = onAppLongClick,
-                        modifier = listBackground
-                    )
-                }
-                LauncherState.ALL_APPS -> {
-                    AppList(
-                        items = alphabeticalItems,
-                        innerPadding = innerPadding,
-                        showHeaders = true,
-                        isSearchActive = false,
-                        onAppClick = onAppClick,
-                        onAppLongClick = onAppLongClick,
-                        onFolderClick = onFolderClick,
-                        onFolderLongClick = onFolderLongClick,
-                        listState = allAppsListState,
-                        // Lambda: read only while drawing, so scrubbing doesn't recompose this screen
-                        activeLetter = { scrubLetter },
-                        endPadding = SideIndexWidth,
-                        leadingSpace = allAppsLeadingSpace,
-                        onLauncherSettings = { viewModel.setLauncherState(LauncherState.SETTINGS) },
-                        modifier = listBackground
-                    )
-                }
-                LauncherState.MAIN -> {
-                    FavoritesHome(
-                        items = favoriteItems,
-                        topFraction = anchorFraction,
-                        endPadding = SideIndexWidth,
-                        onAppClick = onAppClick,
-                        onAppLongClick = onAppLongClick,
-                        onFolderClick = onFolderClick,
-                        onFolderLongClick = onFolderLongClick,
-                        onBackgroundLongPress = { if (draftAnchor == null) showHomeMenu = true },
-                        showLabels = showFavoriteLabels,
-                        edit = draftAnchor?.let { draft ->
-                            FavoritesPositionEdit(
-                                onMoveBy = { delta ->
-                                    draftAnchor = ((draftAnchor ?: draft) + delta).coerceIn(HomeAnchorRange)
-                                },
-                                onAccept = {
-                                    viewModel.setHomeAnchor(draft)
-                                    draftAnchor = null
-                                },
-                                // The draft starts at the saved position, so moved == differs from it
-                                onReset = if (draft != savedAnchor) ({ draftAnchor = savedAnchor }) else null
-                            )
-                        }
-                    )
-                }
-                else -> {}
-            }
-        }
-
-        // Outside the Crossfade so a drag isn't interrupted when the index switches views
-        if (draftAnchor == null && (state == LauncherState.MAIN || state == LauncherState.ALL_APPS)) {
-            SideIndex(
-                lettersVisible = showHomeIndex || state != LauncherState.MAIN,
-                letters = indexLetters,
-                // Starts on the favorites' top edge, leaving the area above free like on the home screen
-                top = with(density) { anchorY.toDp() },
-                bottom = innerPadding.calculateBottomPadding() + 16.dp,
-                onLetterSelected = { index ->
-                    scrubLetter = indexLetters[index]
-                    if (index == 0) {
-                        if (state != LauncherState.MAIN) viewModel.setLauncherState(LauncherState.MAIN)
-                    } else {
-                        // Put the letter's first app (header + 1) at a fixed height. A negative offset
-                        // moves it down; the list clamps at its start/end when it's too short.
-                        allAppsListState.requestScrollToItem(
-                            index = letterHeaderIndices[index - 1] + 1,
-                            scrollOffset = listTopPaddingPx - anchorY
+        // Mirroring = laying the launcher views out right-to-left: alphabet on the left, icons on
+        // the right. The search box and popups stay as they are.
+        val layoutDirection = if (mirrored) LayoutDirection.Rtl else LocalLayoutDirection.current
+        CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+            Crossfade(
+                targetState = state,
+                // Switching views by scrubbing is instant, so the letter's apps show right away
+                animationSpec = if (isScrubbing) snap() else tween(durationMillis = 300),
+                label = "ScreenTransition"
+            ) { currentState ->
+                when (currentState) {
+                    LauncherState.SEARCH -> {
+                        AppList(
+                            items = searchItems,
+                            innerPadding = innerPadding,
+                            showHeaders = false,
+                            isSearchActive = true,
+                            onAppClick = onAppClick,
+                            onAppLongClick = onAppLongClick,
+                            modifier = listBackground
                         )
-                        if (state != LauncherState.ALL_APPS) viewModel.setLauncherState(LauncherState.ALL_APPS)
                     }
-                },
-                onScrubEnd = { scrubLetter = null }
-            )
+                    LauncherState.ALL_APPS -> {
+                        AppList(
+                            items = alphabeticalItems,
+                            innerPadding = innerPadding,
+                            showHeaders = true,
+                            isSearchActive = false,
+                            onAppClick = onAppClick,
+                            onAppLongClick = onAppLongClick,
+                            onFolderClick = onFolderClick,
+                            onFolderLongClick = onFolderLongClick,
+                            listState = allAppsListState,
+                            // Lambda: read only while drawing, so scrubbing doesn't recompose this screen
+                            activeLetter = { scrubLetter },
+                            startPadding = listStartPadding,
+                            endPadding = SideIndexWidth,
+                            leadingSpace = allAppsLeadingSpace,
+                            onLauncherSettings = { viewModel.setLauncherState(LauncherState.SETTINGS) },
+                            modifier = listBackground
+                        )
+                    }
+                    LauncherState.MAIN -> {
+                        FavoritesHome(
+                            items = favoriteItems,
+                            topFraction = anchorFraction,
+                            startPadding = listStartPadding,
+                            endPadding = SideIndexWidth,
+                            onAppClick = onAppClick,
+                            onAppLongClick = onAppLongClick,
+                            onFolderClick = onFolderClick,
+                            onFolderLongClick = onFolderLongClick,
+                            onBackgroundLongPress = { if (draftPosition == null) showHomeMenu = true },
+                            showLabels = showFavoriteLabels,
+                            edit = draftPosition?.let { draft ->
+                                FavoritesPositionEdit(
+                                    onMoveBy = { dx, dy ->
+                                        val current = draftPosition ?: draft
+                                        // The side inset grows away from the start edge, which is the
+                                        // right edge when mirrored
+                                        val sideDelta = with(density) { (if (mirrored) -dx else dx).toDp().value }
+                                        draftPosition = HomePosition(
+                                            anchor = (current.anchor + dy / screenHeight.coerceAtLeast(1))
+                                                .coerceIn(HomeAnchorRange),
+                                            sideInset = (current.sideInset + sideDelta).coerceIn(HomeSideInsetRange)
+                                        )
+                                    },
+                                    onAccept = {
+                                        viewModel.setHomePosition(draft.anchor, draft.sideInset)
+                                        draftPosition = null
+                                    },
+                                    // The draft starts at the saved position, so moved == differs from it
+                                    onReset = if (draft != savedPosition) ({ draftPosition = savedPosition }) else null
+                                )
+                            }
+                        )
+                    }
+                    else -> {}
+                }
+            }
+
+            // Outside the Crossfade so a drag isn't interrupted when the index switches views
+            if (draftPosition == null && (state == LauncherState.MAIN || state == LauncherState.ALL_APPS)) {
+                SideIndex(
+                    lettersVisible = showHomeIndex || state != LauncherState.MAIN,
+                    letters = indexLetters,
+                    // Starts on the favorites' top edge, leaving the area above free like on the home screen
+                    top = with(density) { anchorY.toDp() },
+                    bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                    onLetterSelected = { index ->
+                        scrubLetter = indexLetters[index]
+                        if (index == 0) {
+                            if (state != LauncherState.MAIN) viewModel.setLauncherState(LauncherState.MAIN)
+                        } else {
+                            // Put the letter's first app (header + 1) at a fixed height. A negative offset
+                            // moves it down; the list clamps at its start/end when it's too short.
+                            allAppsListState.requestScrollToItem(
+                                index = letterHeaderIndices[index - 1] + 1,
+                                scrollOffset = listTopPaddingPx - anchorY
+                            )
+                            if (state != LauncherState.ALL_APPS) viewModel.setLauncherState(LauncherState.ALL_APPS)
+                        }
+                    },
+                    onScrubEnd = { scrubLetter = null }
+                )
+            }
         }
 
         SearchBox(

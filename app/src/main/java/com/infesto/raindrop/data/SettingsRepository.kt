@@ -9,6 +9,7 @@ import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.FontChoice
 import com.infesto.raindrop.data.models.IconShape
 import com.infesto.raindrop.data.models.ListStyle
+import com.infesto.raindrop.data.models.SystemBarIcons
 import com.infesto.raindrop.data.models.ThemeColor
 import com.infesto.raindrop.data.models.ThemeSettings
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +31,8 @@ class SettingsRepository(private val context: Context) {
     private val hiddenKey = stringSetPreferencesKey("hidden")
     /** Fraction of the screen height (from the top) where favorites start. */
     private val homeAnchorKey = floatPreferencesKey("home_anchor")
+    /** Extra distance (dp) of the favorites and app list from the screen side. */
+    private val homeSideInsetKey = floatPreferencesKey("home_side_inset")
     private val showFavoriteLabelsKey = booleanPreferencesKey("home_show_labels")
     /** Whether the alphabet is drawn on the home screen (it stays usable when hidden). */
     private val showHomeIndexKey = booleanPreferencesKey("home_show_index")
@@ -43,11 +46,14 @@ class SettingsRepository(private val context: Context) {
     private val listFontKey = stringPreferencesKey("list_font") // app names
     private val indexFontKey = stringPreferencesKey("index_font")
     private val iconShapeKey = stringPreferencesKey("icon_shape")
+    private val mirroredKey = booleanPreferencesKey("list_mirrored")
     private val appScaleKey = floatPreferencesKey("app_scale")
     private val indexScaleKey = floatPreferencesKey("index_scale")
 
     // Theme
     private val themeColorKey = stringPreferencesKey("theme_color")
+    // New key: the old "system_bar_icons" values meant the icon color, these mean the bar style
+    private val systemBarIconsKey = stringPreferencesKey("system_bar_style")
     private val themeHueKey = floatPreferencesKey("theme_hue")
     private val themeSaturationKey = floatPreferencesKey("theme_saturation")
     private val themeLightnessKey = floatPreferencesKey("theme_lightness")
@@ -65,6 +71,7 @@ class SettingsRepository(private val context: Context) {
     val hiddenFlow: Flow<Set<String>> = data.map { it[hiddenKey].orEmpty() }
     val foldersFlow: Flow<List<AppFolder>> = data.map { readFolders(it) }
     val homeAnchorFlow: Flow<Float> = data.map { it[homeAnchorKey] ?: DEFAULT_HOME_ANCHOR }
+    val homeSideInsetFlow: Flow<Float> = data.map { it[homeSideInsetKey] ?: 0f }
     val showFavoriteLabelsFlow: Flow<Boolean> = data.map { it[showFavoriteLabelsKey] ?: true }
     val showHomeIndexFlow: Flow<Boolean> = data.map { it[showHomeIndexKey] ?: true }
     val listStyleFlow: Flow<ListStyle> = data.map { prefs ->
@@ -74,13 +81,16 @@ class SettingsRepository(private val context: Context) {
             indexFont = FontChoice.fromId(prefs[indexFontKey] ?: prefs[listFontKey]),
             appScale = prefs[appScaleKey] ?: 1f,
             indexScale = prefs[indexScaleKey] ?: 1f,
-            iconShape = IconShape.entries.firstOrNull { it.name == prefs[iconShapeKey] } ?: IconShape.SYSTEM
+            iconShape = IconShape.entries.firstOrNull { it.name == prefs[iconShapeKey] } ?: IconShape.SYSTEM,
+            mirrored = prefs[mirroredKey] ?: false
         )
     }
     val themeFlow: Flow<ThemeSettings> = data.map { prefs ->
         val defaults = ThemeSettings()
         ThemeSettings(
             color = ThemeColor.entries.firstOrNull { it.name == prefs[themeColorKey] } ?: defaults.color,
+            systemBarIcons = SystemBarIcons.entries.firstOrNull { it.name == prefs[systemBarIconsKey] }
+                ?: defaults.systemBarIcons,
             hue = prefs[themeHueKey] ?: defaults.hue,
             saturation = prefs[themeSaturationKey] ?: defaults.saturation,
             lightness = prefs[themeLightnessKey] ?: defaults.lightness,
@@ -96,6 +106,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setHomeAnchor(fraction: Float) = set(homeAnchorKey, fraction)
+    suspend fun setHomeSideInset(dp: Float) = set(homeSideInsetKey, dp)
     suspend fun setShowFavoriteLabels(show: Boolean) = set(showFavoriteLabelsKey, show)
     suspend fun setShowHomeIndex(show: Boolean) = set(showHomeIndexKey, show)
 
@@ -106,12 +117,14 @@ class SettingsRepository(private val context: Context) {
             it[appScaleKey] = style.appScale
             it[indexScaleKey] = style.indexScale
             it[iconShapeKey] = style.iconShape.name
+            it[mirroredKey] = style.mirrored
         }
     }
 
     suspend fun setTheme(theme: ThemeSettings) {
         context.dataStore.edit {
             it[themeColorKey] = theme.color.name
+            it[systemBarIconsKey] = theme.systemBarIcons.name
             it[themeHueKey] = theme.hue
             it[themeSaturationKey] = theme.saturation
             it[themeLightnessKey] = theme.lightness

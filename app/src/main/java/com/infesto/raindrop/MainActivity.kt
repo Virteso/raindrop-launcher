@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.view.WindowCompat
 import com.infesto.raindrop.data.models.LauncherState
+import com.infesto.raindrop.data.models.SystemBarIcons
 import com.infesto.raindrop.ui.components.DefaultLauncherDialog
 import com.infesto.raindrop.ui.components.LocalListStyle
 import com.infesto.raindrop.ui.screens.AlphabetSettingsScreen
@@ -39,6 +42,16 @@ class MainActivity : ComponentActivity() {
     private val homeButtonPressedFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val activityResumedFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private var wasJustStarted = false
+    /** Current system bar icon choice (dark icons or light), re-applied on resume. */
+    private var darkSystemBarIcons = false
+
+    /** Sets the status/navigation bar icon color (the bars themselves stay transparent). */
+    private fun applySystemBarIcons() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = darkSystemBarIcons
+            isAppearanceLightNavigationBars = darkSystemBarIcons
+        }
+    }
     
     private val viewModel: LauncherViewModel by viewModels()
 
@@ -72,6 +85,17 @@ class MainActivity : ComponentActivity() {
         
         setContent {
             val theme by viewModel.theme.collectAsStateWithLifecycle()
+            val state by viewModel.currentState.collectAsStateWithLifecycle()
+            val darkIcons = when (theme.systemBarIcons) {
+                SystemBarIcons.DEVICE -> !isSystemInDarkTheme()
+                SystemBarIcons.LIGHT -> true
+                SystemBarIcons.DARK -> false
+            }
+            // Also re-applied on every view change, in case the system adjusted the icons meanwhile
+            LaunchedEffect(darkIcons, state) {
+                darkSystemBarIcons = darkIcons
+                applySystemBarIcons()
+            }
             LauncherTheme(theme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -96,6 +120,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        applySystemBarIcons()
         wasJustStarted = false
         activityResumedFlow.tryEmit(Unit)
     }

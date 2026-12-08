@@ -58,6 +58,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // Updated immediately on set (not only after DataStore round-trips) to avoid a visible jump
     private val _homeAnchor = MutableStateFlow(SettingsRepository.DEFAULT_HOME_ANCHOR)
     val homeAnchor = _homeAnchor.asStateFlow()
+    private val _homeSideInset = MutableStateFlow(0f)
+    /** Extra distance (dp) of the favorites and app list from the screen side. */
+    val homeSideInset = _homeSideInset.asStateFlow()
     val showFavoriteLabels = repository.showFavoriteLabelsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val showHomeIndex = repository.showHomeIndexFlow.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val listStyle = repository.listStyleFlow.stateIn(viewModelScope, SharingStarted.Eagerly, ListStyle())
@@ -108,6 +111,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     init {
         viewModelScope.launch { repository.homeAnchorFlow.collect { _homeAnchor.value = it } }
+        viewModelScope.launch { repository.homeSideInsetFlow.collect { _homeSideInset.value = it } }
         refreshApps()
         viewModelScope.launch { refreshFontFiles() }
     }
@@ -232,9 +236,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _homePositionEditRequested.value = false
     }
 
-    fun setHomeAnchor(fraction: Float) {
-        _homeAnchor.value = fraction
-        viewModelScope.launch { repository.setHomeAnchor(fraction) }
+    fun setHomePosition(anchor: Float, sideInset: Float) {
+        _homeAnchor.value = anchor
+        _homeSideInset.value = sideInset
+        viewModelScope.launch {
+            repository.setHomeAnchor(anchor)
+            repository.setHomeSideInset(sideInset)
+        }
     }
 
     fun setShowFavoriteLabels(show: Boolean) {

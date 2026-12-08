@@ -2,6 +2,7 @@ package com.infesto.raindrop.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
@@ -26,8 +28,8 @@ import com.infesto.raindrop.data.models.LauncherItem
 
 /** Callbacks for moving the favorites block; non-null puts [FavoritesHome] in edit mode. */
 class FavoritesPositionEdit(
-    /** Called with the drag distance as a fraction of the screen height. */
-    val onMoveBy: (Float) -> Unit,
+    /** Called with the drag distance in px (physical screen directions, not mirrored). */
+    val onMoveBy: (dx: Float, dy: Float) -> Unit,
     val onAccept: () -> Unit,
     /** Shown once the block has been moved; returns it to where it was when editing started. */
     val onReset: (() -> Unit)?
@@ -41,6 +43,7 @@ class FavoritesPositionEdit(
 fun FavoritesHome(
     items: List<LauncherItem>,
     topFraction: Float,
+    startPadding: Dp,
     endPadding: Dp,
     onAppClick: (AppInfo) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
@@ -59,12 +62,11 @@ fun FavoritesHome(
             .pointerInput(Unit) { detectTapGestures(onLongPress = { onBackgroundLongPress() }) }
     ) {
         val topSpace = maxHeight * topFraction
-        val screenHeightPx = constraints.maxHeight.toFloat()
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(end = endPadding)
+                .padding(start = startPadding, end = endPadding)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 16.dp)
         ) {
@@ -79,35 +81,94 @@ fun FavoritesHome(
                         .wrapContentHeight(unbounded = true)
                         .zIndex(1f)
                 ) {
-                    PositionEditBar(edit, screenHeightPx)
+                    PositionEditBar(edit)
                 }
             }
-            items.forEach { item ->
-                LauncherListItem(
-                    item, onAppClick, onAppLongClick, onFolderClick, onFolderLongClick,
-                    showLabel = showLabels
+            // While editing, at least one row high so the side line and handle show without favorites
+            val rowHeight = 48.dp * LocalListStyle.current.appScale // ListRow: 32dp icon + 2 x 8dp padding
+            Box(if (edit != null) Modifier.heightIn(min = rowHeight) else Modifier) {
+                Column {
+                    items.forEach { item ->
+                        LauncherListItem(
+                            item, onAppClick, onAppLongClick, onFolderClick, onFolderLongClick,
+                            showLabel = showLabels
+                        )
+                    }
+                }
+                // Same height as the favorites: from the top line down to the last app
+                if (edit != null) SideEditBar(edit, Modifier.matchParentSize())
+            }
+        }
+    }
+}
+
+/** White line with dark edges: stays visible on both light and dark wallpapers. */
+private fun Modifier.editLine() = background(Color.Black.copy(alpha = 0.6f))
+
+/**
+ * Vertical line on the start edge of the favorites (where the top line begins), with its own handle
+ * to drag it sideways. Start-based, so it's on the right when the layout is mirrored.
+ */
+@Composable
+private fun SideEditBar(edit: FavoritesPositionEdit, modifier: Modifier) {
+    val currentEdit by rememberUpdatedState(edit)
+    Box(modifier) {
+        // Zero-width slot on the edge: the line and handle are centred on it without taking space.
+        // Starts 16dp below the corner where the top line would meet it.
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(top = 16.dp)
+                .width(0.dp)
+                .wrapContentWidth(unbounded = true),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(4.dp)
+                    .editLine()
+                    .padding(horizontal = 1.dp)
+                    .background(Color.White)
+            )
+            FilledIconButton(
+                onClick = {},
+                modifier = Modifier
+                    // Full size even when the line is shorter than the handle (e.g. one favorite)
+                    .wrapContentHeight(unbounded = true)
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures { change, amount ->
+                            change.consume()
+                            currentEdit.onMoveBy(amount, 0f)
+                        }
+                    }
+            ) {
+                Icon(
+                    Icons.Default.Menu,
+                    contentDescription = "Drag to move favorites sideways",
+                    modifier = Modifier.rotate(90f)
                 )
             }
         }
     }
 }
 
-/** Contrasting line marking the top edge of the favorites, with the edit buttons on it. */
+/** Line marking the top edge of the favorites, with the accept/reset buttons and the up/down handle. */
 @Composable
-private fun PositionEditBar(edit: FavoritesPositionEdit, screenHeightPx: Float) {
+private fun PositionEditBar(edit: FavoritesPositionEdit) {
     val currentEdit by rememberUpdatedState(edit)
     Box(
+        // Gap after the corner where the side line would meet it
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         // End-aligned (clear of the favorites' icons) with the grab button outermost, so it
         // doesn't shift under the finger when the reset button appears mid-drag
         contentAlignment = Alignment.CenterEnd
     ) {
-        // White line with dark edges: stays visible on both light and dark wallpapers
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(4.dp)
-                .background(Color.Black.copy(alpha = 0.6f))
+                .editLine()
                 .padding(vertical = 1.dp)
                 .background(Color.White)
         )
@@ -123,17 +184,17 @@ private fun PositionEditBar(edit: FavoritesPositionEdit, screenHeightPx: Float) 
             FilledIconButton(onClick = edit.onAccept) {
                 Icon(Icons.Default.Check, contentDescription = "Accept position")
             }
-            // Grab and drag to move the favorites up/down
+            // Grab and drag to move the favorites up/down (the side bar has its own handle)
             FilledIconButton(
                 onClick = {},
                 modifier = Modifier.pointerInput(Unit) {
                     detectVerticalDragGestures { change, amount ->
                         change.consume()
-                        if (screenHeightPx > 0f) currentEdit.onMoveBy(amount / screenHeightPx)
+                        currentEdit.onMoveBy(0f, amount)
                     }
                 }
             ) {
-                Icon(Icons.Default.Menu, contentDescription = "Drag to move favorites")
+                Icon(Icons.Default.Menu, contentDescription = "Drag to move favorites up or down")
             }
         }
     }

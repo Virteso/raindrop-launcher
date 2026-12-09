@@ -54,5 +54,5 @@ obj/
 lint/
 lint-results-*
 
-# Generated baseline profile (regenerate with :app:generateBaselineProfile)
-app/src/release/generated/baselineProfiles/baseline-prof.txt
+# Old baseline profile generator: kept locally, no longer part of the build
+/baselineprofile/

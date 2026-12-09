@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import android.text.TextUtils
 import android.service.notification.NotificationListenerService
 
 /**
@@ -19,9 +20,8 @@ fun mediaListenerComponent(context: Context) = ComponentName(context, MediaListe
 /** Whether the user has given the launcher notification access. */
 fun hasMediaAccess(context: Context): Boolean {
     val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
-    return enabled?.split(':')?.any {
-        ComponentName.unflattenFromString(it) == mediaListenerComponent(context)
-    } == true
+    val own = mediaListenerComponent(context)
+    return TextUtils.split(enabled.orEmpty(), ":").any { ComponentName.unflattenFromString(it) == own }
 }
 
 /** Opens the system screen where notification access is granted (the launcher's own entry where possible). */

@@ -1,3 +1,6 @@
+// values(), not entries: entries pulls in Kotlin's EnumEntries list classes (size)
+@file:Suppress("EnumValuesSoftDeprecate")
+
 package com.infesto.raindrop.data.models
 
 /** Fonts built into Android (no bundled font files). */
@@ -30,7 +33,7 @@ sealed interface FontChoice {
         fun fromId(id: String?): FontChoice = when {
             id == null -> Default
             id.startsWith(FILE_PREFIX) -> File(id.removePrefix(FILE_PREFIX))
-            else -> ListFont.entries.firstOrNull { it.name == id }?.let { BuiltIn(it) } ?: Default
+            else -> ListFont.values().firstOrNull { it.name == id }?.let { BuiltIn(it) } ?: Default
         }
     }
 }
@@ -79,8 +82,11 @@ data class ListStyle(
     val dateScale: Float = 1f
 ) {
     companion object {
-        val ScaleRange = 0.75f..1.5f
-        val ClockScaleRange = 0.5f..2f
+        // Ranges as plain min/max floats: no range objects
+        const val SCALE_MIN = 0.75f
+        const val SCALE_MAX = 1.5f
+        const val CLOCK_SCALE_MIN = 0.5f
+        const val CLOCK_SCALE_MAX = 2f
     }
 }
 
@@ -117,6 +123,6 @@ data class ThemeSettings(
     val listBackground: Float = 0f
 ) {
     companion object {
-        val ListBackgroundRange = 0f..0.9f
+        const val LIST_BACKGROUND_MAX = 0.9f
     }
 }

@@ -4,5 +4,10 @@
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsTranslucent">true</item>
+        <!-- Edge to edge: the launcher draws under transparent system bars -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- Text cursor and selection handles (the theme's default accent) -->
+        <item name="android:colorAccent">#FFD0BCFF</item>
     </style>
 </resources>

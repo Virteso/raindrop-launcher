@@ -1,7 +1,11 @@
+// values(), not entries: entries pulls in Kotlin's EnumEntries list classes (size)
+@file:Suppress("EnumValuesSoftDeprecate")
+
 package com.infesto.raindrop.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.text.TextUtils
 import com.infesto.raindrop.data.models.AppFolder
 import com.infesto.raindrop.data.models.DateStyle
 import com.infesto.raindrop.data.models.LauncherItem
@@ -11,16 +15,14 @@ import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.SystemBarIcons
 import com.infesto.raindrop.data.models.ThemeColor
 import com.infesto.raindrop.data.models.ThemeSettings
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
 
 /**
  * All launcher settings, stored as plain SharedPreferences. Lists are comma-separated strings.
- * Writes are in-memory and synchronous (saved to disk in the background), so the update functions
- * read, transform and write without races as long as they're called from the main thread.
+ * Writes are in-memory and synchronous (saved to disk in the background), so callers can read,
+ * transform and write without races as long as they do it on the main thread.
+ * [onChange] is called after every write.
  */
-class SettingsRepository(context: Context) {
+class SettingsRepository(context: Context, private val onChange: () -> Unit) {
     companion object {
         const val DEFAULT_HOME_ANCHOR = 0.25f
 
@@ -72,44 +74,42 @@ class SettingsRepository(context: Context) {
 
     private val prefs = context.getSharedPreferences("launcher_settings", Context.MODE_PRIVATE)
 
-    /** Bumped after every write so the flows below re-read the preferences. */
-    private val changes = MutableStateFlow(0)
-    private val data: Flow<SharedPreferences> = changes.map { prefs }
-
-    val favoritesFlow: Flow<List<String>> = data.map { it.list(FAVORITES) }
-    val hiddenFlow: Flow<Set<String>> = data.map { it.set(HIDDEN) }
-    val foldersFlow: Flow<List<AppFolder>> = data.map { readFolders() }
-    val homeAnchorFlow: Flow<Float> = data.map { it.getFloat(HOME_ANCHOR, DEFAULT_HOME_ANCHOR) }
-    val homeSideInsetFlow: Flow<Float> = data.map { it.getFloat(HOME_SIDE_INSET, 0f) }
-    val showFavoriteLabelsFlow: Flow<Boolean> = data.map { it.getBoolean(SHOW_FAVORITE_LABELS, true) }
-    val showHomeIndexFlow: Flow<Boolean> = data.map { it.getBoolean(SHOW_HOME_INDEX, true) }
-    val showHomeClockFlow: Flow<Boolean> = data.map { it.getBoolean(SHOW_HOME_CLOCK, false) }
-    val showHomeMediaFlow: Flow<Boolean> = data.map { it.getBoolean(SHOW_HOME_MEDIA, false) }
-    val listStyleFlow: Flow<ListStyle> = data.map { p ->
+    fun favorites(): List<String> = prefs.list(FAVORITES)
+    fun hidden(): Set<String> = prefs.set(HIDDEN)
+    fun folders(): List<AppFolder> = readFolders()
+    fun homeAnchor(): Float = prefs.getFloat(HOME_ANCHOR, DEFAULT_HOME_ANCHOR)
+    fun homeSideInset(): Float = prefs.getFloat(HOME_SIDE_INSET, 0f)
+    fun showFavoriteLabels(): Boolean = prefs.getBoolean(SHOW_FAVORITE_LABELS, true)
+    fun showHomeIndex(): Boolean = prefs.getBoolean(SHOW_HOME_INDEX, true)
+    fun showHomeClock(): Boolean = prefs.getBoolean(SHOW_HOME_CLOCK, false)
+    fun showHomeMedia(): Boolean = prefs.getBoolean(SHOW_HOME_MEDIA, false)
+    fun listStyle(): ListStyle {
+        val p = prefs
         val appFont = p.getString(LIST_FONT, null)
         val clockFont = p.getString(CLOCK_FONT, null)
-        ListStyle(
+        return ListStyle(
             appFont = FontChoice.fromId(appFont),
             // Until set separately, the alphabet uses the app font
             indexFont = FontChoice.fromId(p.getString(INDEX_FONT, appFont)),
             appScale = p.getFloat(APP_SCALE, 1f),
             indexScale = p.getFloat(INDEX_SCALE, 1f),
-            iconShape = IconShape.entries.firstOrNull { it.name == p.getString(ICON_SHAPE, null) } ?: IconShape.SYSTEM,
+            iconShape = IconShape.values().firstOrNull { it.name == p.getString(ICON_SHAPE, null) } ?: IconShape.SYSTEM,
             mirrored = p.getBoolean(MIRRORED, false),
             clockFont = FontChoice.fromId(clockFont),
             clockScale = p.getFloat(CLOCK_SCALE, 1f),
             showDate = p.getBoolean(SHOW_DATE, true),
-            dateFormat = DateStyle.entries.firstOrNull { it.name == p.getString(DATE_FORMAT, null) } ?: DateStyle.TEXT,
+            dateFormat = DateStyle.values().firstOrNull { it.name == p.getString(DATE_FORMAT, null) } ?: DateStyle.TEXT,
             // Until set separately, the date uses the clock font
             dateFont = FontChoice.fromId(p.getString(DATE_FONT, clockFont)),
             dateScale = p.getFloat(DATE_SCALE, 1f)
         )
     }
-    val themeFlow: Flow<ThemeSettings> = data.map { p ->
+    fun theme(): ThemeSettings {
+        val p = prefs
         val defaults = ThemeSettings()
-        ThemeSettings(
-            color = ThemeColor.entries.firstOrNull { it.name == p.getString(THEME_COLOR, null) } ?: defaults.color,
-            systemBarIcons = SystemBarIcons.entries.firstOrNull { it.name == p.getString(SYSTEM_BAR_STYLE, null) }
+        return ThemeSettings(
+            color = ThemeColor.values().firstOrNull { it.name == p.getString(THEME_COLOR, null) } ?: defaults.color,
+            systemBarIcons = SystemBarIcons.values().firstOrNull { it.name == p.getString(SYSTEM_BAR_STYLE, null) }
                 ?: defaults.systemBarIcons,
             hue = p.getFloat(THEME_HUE, defaults.hue),
             saturation = p.getFloat(THEME_SATURATION, defaults.saturation),
@@ -117,13 +117,12 @@ class SettingsRepository(context: Context) {
             listBackground = p.getFloat(LIST_BACKGROUND, defaults.listBackground)
         )
     }
-    val savedColorsFlow: Flow<List<String>> = data.map { it.list(SAVED_COLORS) }
+    fun savedColors(): List<String> = prefs.list(SAVED_COLORS)
     /** Package name -> custom name. */
-    val customNamesFlow: Flow<Map<String, String>> = data.map { p ->
-        p.all.entries
+    fun customNames(): Map<String, String> =
+        prefs.all.entries
             .filter { it.key.startsWith(APP_NAME_PREFIX) }
             .associate { it.key.removePrefix(APP_NAME_PREFIX) to it.value as String }
-    }
 
     fun setHomeAnchor(fraction: Float) = edit { putFloat(HOME_ANCHOR, fraction) }
     fun setHomeSideInset(dp: Float) = edit { putFloat(HOME_SIDE_INSET, dp) }
@@ -156,8 +155,7 @@ class SettingsRepository(context: Context) {
         putFloat(LIST_BACKGROUND, theme.listBackground)
     }
 
-    fun updateSavedColors(transform: (List<String>) -> List<String>) =
-        edit { putList(SAVED_COLORS, transform(prefs.list(SAVED_COLORS))) }
+    fun setSavedColors(colors: List<String>) = edit { putList(SAVED_COLORS, colors) }
 
     /** Switches back to the default font wherever [fileName] is chosen (e.g. it was deleted). */
     fun clearFontIfChosen(fileName: String) = edit {
@@ -179,14 +177,11 @@ class SettingsRepository(context: Context) {
         if (name == null) remove(APP_NAME_PREFIX + packageName) else putString(APP_NAME_PREFIX + packageName, name)
     }
 
-    fun updateFavorites(transform: (List<String>) -> List<String>) =
-        edit { putList(FAVORITES, transform(prefs.list(FAVORITES))) }
+    fun setFavorites(entries: List<String>) = edit { putList(FAVORITES, entries) }
 
-    fun updateHidden(transform: (Set<String>) -> Set<String>) =
-        edit { putStringSet(HIDDEN, transform(prefs.set(HIDDEN))) }
+    fun setHidden(packageNames: Set<String>) = edit { putStringSet(HIDDEN, packageNames) }
 
-    fun updateFolders(transform: (List<AppFolder>) -> List<AppFolder>) =
-        edit { writeFolders(transform(readFolders())) }
+    fun setFolders(folders: List<AppFolder>) = edit { writeFolders(folders) }
 
     /** Deletes a folder, removes it from favorites and unhides its apps so they return to the main list. */
     fun deleteFolder(folderId: String) = edit {
@@ -199,11 +194,13 @@ class SettingsRepository(context: Context) {
 
     private inline fun edit(block: SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(block).apply()
-        changes.value++
+        onChange()
     }
 
+    // TextUtils.split, not Kotlin's split: same result here (an empty string gives an empty list)
+    // without pulling in Kotlin's split machinery
     private fun SharedPreferences.list(key: String): List<String> =
-        getString(key, null).takeUnless { it.isNullOrEmpty() }?.split(",").orEmpty()
+        TextUtils.split(getString(key, null).orEmpty(), ",").asList()
 
     /** A copy: the set returned by getStringSet must not be modified. */
     private fun SharedPreferences.set(key: String): Set<String> = getStringSet(key, null).orEmpty().toSet()

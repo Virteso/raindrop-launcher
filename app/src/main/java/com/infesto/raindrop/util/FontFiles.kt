@@ -21,20 +21,29 @@ fun listFontFiles(context: Context): List<String> = fontsDir(context).list()?.so
  */
 fun importFontFile(context: Context, uri: Uri): String? {
     val resolver = context.contentResolver
-    val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-        if (it.moveToFirst()) it.getString(0) else null
+    // Plain try/finally instead of use {}: use pulls in Kotlin's exception helpers (size)
+    val cursor = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+    val displayName = try {
+        if (cursor != null && cursor.moveToFirst()) cursor.getString(0) else null
+    } finally {
+        cursor?.close()
     }
     // Keep only safe file name characters; the name is shown in the font list
     val baseName = (displayName ?: "font.ttf").replace(Regex("[^\\w .()-]"), "_").take(60)
     val dir = fontsDir(context).apply { mkdirs() }
     // Never overwrite: a file name must always refer to the same font (the UI caches loaded fonts by name)
-    val name = generateSequence(1) { it + 1 }
-        .map { if (it == 1) baseName else "$it-$baseName" }
-        .first { !File(dir, it).exists() }
+    var name = baseName
+    var n = 1
+    while (File(dir, name).exists()) name = "${++n}-$baseName"
     val file = File(dir, name)
     return try {
-        resolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
-            ?: return null
+        val input = resolver.openInputStream(uri) ?: return null
+        try {
+            val output = file.outputStream()
+            try { input.copyTo(output) } finally { output.close() }
+        } finally {
+            input.close()
+        }
         // Typeface.Builder returns null for files that aren't valid fonts
         if (Typeface.Builder(file).build() == null) {
             file.delete()
@@ -42,7 +51,7 @@ fun importFontFile(context: Context, uri: Uri): String? {
         } else {
             name
         }
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         file.delete()
         null
     }

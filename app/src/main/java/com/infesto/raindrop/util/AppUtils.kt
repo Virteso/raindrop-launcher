@@ -21,7 +21,11 @@ fun getInstalledApps(context: Context): List<AppInfo> {
 	val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
 	return pm.queryIntentActivities(intent, 0).distinctBy { it.activityInfo.packageName }
 		.map {
-			AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.loadIcon(pm).toUnmaskedBitmap(iconSize))
+			AppInfo(
+				it.loadLabel(pm).toString(),
+				it.activityInfo.packageName,
+				it.loadIcon(pm).toUnmaskedBitmap(iconSize)
+			)
 		}.sortedBy { it.label.lowercase() }
 }
 
@@ -105,19 +109,28 @@ fun launchApp(context: Context, app: AppInfo) {
 }
 
 /** Opens the system settings page for [packageName]. */
-fun openAppSettings(context: Context, packageName: String) = startForPackage(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageName)
+fun openAppSettings(context: Context, packageName: String) =
+	startForPackage(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageName)
 
 /** Asks the system to uninstall [packageName]. */
-fun uninstallApp(context: Context, packageName: String) = startForPackage(context, Intent.ACTION_DELETE, packageName)
+fun uninstallApp(context: Context, packageName: String) =
+	startForPackage(context, Intent.ACTION_DELETE, packageName)
 
 private fun startForPackage(context: Context, action: String, packageName: String) {
-	context.startActivity(Intent(action, Uri.fromParts("package", packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+	context.startActivity(
+		Intent(action, Uri.fromParts("package", packageName, null)).addFlags(
+			Intent.FLAG_ACTIVITY_NEW_TASK
+		)
+	)
 }
 
 /** Whether this app is currently the default home app. */
 fun isDefaultLauncher(context: Context): Boolean {
 	val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-	return context.packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName == context.packageName
+	return context.packageManager.resolveActivity(
+		intent,
+		0
+	)?.activityInfo?.packageName == context.packageName
 }
 
 /** Opens the system screen for choosing the home app. */
@@ -125,6 +138,9 @@ fun openHomeSettings(context: Context) {
 	try {
 		context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 	} catch (_: Exception) {
-		context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+		context.startActivity(
+			Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+		)
 	}
 }

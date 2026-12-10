@@ -19,27 +19,29 @@ fun mediaListenerComponent(context: Context) = ComponentName(context, MediaListe
 
 /** Whether the user has given the launcher notification access. */
 fun hasMediaAccess(context: Context): Boolean {
-    val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
-    val own = mediaListenerComponent(context)
-    return TextUtils.split(enabled.orEmpty(), ":").any { ComponentName.unflattenFromString(it) == own }
+	val enabled =
+		Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+	val own = mediaListenerComponent(context)
+	return TextUtils.split(enabled.orEmpty(), ":")
+		.any { ComponentName.unflattenFromString(it) == own }
 }
 
 /** Opens the system screen where notification access is granted (the launcher's own entry where possible). */
 fun openMediaAccessSettings(context: Context) {
-    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
-            Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-            mediaListenerComponent(context).flattenToString()
-        )
-    } else {
-        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-    }
-    try {
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: ActivityNotFoundException) {
-        // Some devices lack the detail screen: fall back to the list
-        context.startActivity(
-            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-    }
+	val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+		Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+			Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+			mediaListenerComponent(context).flattenToString()
+		)
+	} else {
+		Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+	}
+	try {
+		context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+	} catch (_: ActivityNotFoundException) {
+		// Some devices lack the detail screen: fall back to the list
+		context.startActivity(
+			Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+		)
+	}
 }

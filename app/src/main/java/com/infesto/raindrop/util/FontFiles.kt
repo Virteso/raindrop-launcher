@@ -31,20 +31,30 @@ fun importFontFile(context: Context, uri: Uri): String? {
 		cursor?.close()
 	}
 
-	val baseName = (displayName?.takeIf { it.isNotBlank() } ?: "Unknown font").replace('/', '_').replace('\u0000', '_').take(30)
+	val baseName = (displayName?.takeIf { it.isNotBlank() } ?: "Unknown font").replace('/', '_')
+		.replace('\u0000', '_').take(30)
 	val dir = fontsDir(context).apply { mkdirs() }
 	var name = baseName
 	var n = 2
 	while (File(dir, name).exists()) name = "$baseName #${n++}"
 	val file = File(dir, name)
-	try { val input = resolver.openInputStream(uri) ?: return null
-		try { val output = file.outputStream()
-			try { input.copyTo(output) } finally { output.close() }
-		} finally { input.close() }
+	try {
+		val input = resolver.openInputStream(uri) ?: return null
+		try {
+			val output = file.outputStream()
+			try {
+				input.copyTo(output)
+			} finally {
+				output.close()
+			}
+		} finally {
+			input.close()
+		}
 		if (Typeface.Builder(file).build() != null) {
 			return name
 		}
-	} catch (_: Exception) {}
+	} catch (_: Exception) {
+	}
 	file.delete()
 	return null
 }

@@ -5,37 +5,38 @@ package com.infesto.raindrop.data.models
 
 /** Fonts built into Android (no bundled font files). */
 enum class ListFont(val label: String) {
-    DEFAULT("Default"),
-    LIGHT("Light"),
-    CONDENSED("Condensed"),
-    SERIF("Serif"),
-    MONOSPACE("Monospace"),
-    CURSIVE("Cursive")
+	DEFAULT("Default"),
+	LIGHT("Light"),
+	CONDENSED("Condensed"),
+	SERIF("Serif"),
+	MONOSPACE("Monospace"),
+	CURSIVE("Cursive")
 }
 
 /** Font for the app list and alphabet: a built-in one or a font file the user added. */
 sealed interface FontChoice {
-    data class BuiltIn(val font: ListFont) : FontChoice
-    /** A file in the app's private fonts' folder. */
-    data class File(val fileName: String) : FontChoice
+	data class BuiltIn(val font: ListFont) : FontChoice
 
-    /** Stored form: the built-in font's name, or "file:<file name>". */
-    val id: String
-        get() = when (this) {
-            is BuiltIn -> font.name
-            is File -> FILE_PREFIX + fileName
-        }
+	/** A file in the app's private fonts' folder. */
+	data class File(val fileName: String) : FontChoice
 
-    companion object {
-        private const val FILE_PREFIX = "file:"
-        val Default: FontChoice = BuiltIn(ListFont.DEFAULT)
+	/** Stored form: the built-in font's name, or "file:<file name>". */
+	val id: String
+		get() = when (this) {
+			is BuiltIn -> font.name
+			is File -> FILE_PREFIX + fileName
+		}
 
-        fun fromId(id: String?): FontChoice = when {
-            id == null -> Default
-            id.startsWith(FILE_PREFIX) -> File(id.removePrefix(FILE_PREFIX))
-            else -> ListFont.values().firstOrNull { it.name == id }?.let { BuiltIn(it) } ?: Default
-        }
-    }
+	companion object {
+		private const val FILE_PREFIX = "file:"
+		val Default: FontChoice = BuiltIn(ListFont.DEFAULT)
+
+		fun fromId(id: String?): FontChoice = when {
+			id == null -> Default
+			id.startsWith(FILE_PREFIX) -> File(id.removePrefix(FILE_PREFIX))
+			else -> ListFont.values().firstOrNull { it.name == id }?.let { BuiltIn(it) } ?: Default
+		}
+	}
 }
 
 /**
@@ -43,80 +44,80 @@ sealed interface FontChoice {
  * spelled for the user's locale; the others are used as they are.
  */
 enum class DateStyle(val pattern: String, val localized: Boolean) {
-    TEXT("EEEEMMMMd", true),
-    SHORT_TEXT("EEEMMMd", true),
-    DOTS("dd.MM.yyyy", false),
-    SLASHES("dd/MM/yyyy", false),
-    US_SLASHES("MM/dd/yyyy", false),
-    ISO("yyyy-MM-dd", false)
+	TEXT("EEEEMMMMd", true),
+	SHORT_TEXT("EEEMMMd", true),
+	DOTS("dd.MM.yyyy", false),
+	SLASHES("dd/MM/yyyy", false),
+	US_SLASHES("MM/dd/yyyy", false),
+	ISO("yyyy-MM-dd", false)
 }
 
 /** Shape app icons are cut to (all icons are adaptive: non-adaptive ones are made so when loaded). */
 enum class IconShape(val label: String) {
-    SYSTEM("System"),
-    SQUIRCLE("Squircle"),
-    ROUNDED_SQUARE("Rounded square")
+	SYSTEM("System"),
+	SQUIRCLE("Squircle"),
+	ROUNDED_SQUARE("Rounded square")
 }
 
 /** User-chosen look of the app list (also favorites and search results) and the alphabet index. */
 data class ListStyle(
-    /** App names. */
-    val appFont: FontChoice = FontChoice.Default,
-    /** The alphabet scroll bar and the letter headers in the app list. */
-    val indexFont: FontChoice = FontChoice.Default,
-    /** Multiplier for app rows: icon, label and letter headers. */
-    val appScale: Float = 1f,
-    /** Multiplier for the alphabet index letters. */
-    val indexScale: Float = 1f,
-    val iconShape: IconShape = IconShape.SYSTEM,
-    /** How round [iconShape] is, from a square (0) to a circle (1). Not used by [IconShape.SYSTEM]. */
-    val iconRoundness: Float = DEFAULT_ICON_ROUNDNESS,
-    /** Alphabet on the left and app icons on the right. */
-    val mirrored: Boolean = false,
-    /** The home screen clock. */
-    val clockFont: FontChoice = FontChoice.Default,
-    /** Multiplier for the home screen clock's time. */
-    val clockScale: Float = 1f,
-    /** Date under the clock. */
-    val showDate: Boolean = true,
-    val dateFormat: DateStyle = DateStyle.TEXT,
-    val dateFont: FontChoice = FontChoice.Default,
-    val dateScale: Float = 1f
+	/** App names. */
+	val appFont: FontChoice = FontChoice.Default,
+	/** The alphabet scroll bar and the letter headers in the app list. */
+	val indexFont: FontChoice = FontChoice.Default,
+	/** Multiplier for app rows: icon, label and letter headers. */
+	val appScale: Float = 1f,
+	/** Multiplier for the alphabet index letters. */
+	val indexScale: Float = 1f,
+	val iconShape: IconShape = IconShape.SYSTEM,
+	/** How round [iconShape] is, from a square (0) to a circle (1). Not used by [IconShape.SYSTEM]. */
+	val iconRoundness: Float = DEFAULT_ICON_ROUNDNESS,
+	/** Alphabet on the left and app icons on the right. */
+	val mirrored: Boolean = false,
+	/** The home screen clock. */
+	val clockFont: FontChoice = FontChoice.Default,
+	/** Multiplier for the home screen clock's time. */
+	val clockScale: Float = 1f,
+	/** Date under the clock. */
+	val showDate: Boolean = true,
+	val dateFormat: DateStyle = DateStyle.TEXT,
+	val dateFont: FontChoice = FontChoice.Default,
+	val dateScale: Float = 1f
 ) {
-    companion object {
-        const val SCALE_MIN = 0.75f
-        const val SCALE_MAX = 1.5f
-        const val CLOCK_SCALE_MIN = 0.5f
-        const val CLOCK_SCALE_MAX = 2f
-        const val DEFAULT_ICON_ROUNDNESS = 0.45f
-    }
+	companion object {
+		const val SCALE_MIN = 0.75f
+		const val SCALE_MAX = 1.5f
+		const val CLOCK_SCALE_MIN = 0.5f
+		const val CLOCK_SCALE_MAX = 2f
+		const val DEFAULT_ICON_ROUNDNESS = 0.45f
+	}
 }
 
 /** Style of the status and navigation bars, named like themes: a light bar has dark icons. */
 enum class SystemBarIcons(val label: String) {
-    /** Like the device's theme: dark icons in light mode, light icons in dark mode. */
-    DEVICE("Follow device"),
-    LIGHT("Light (dark icons)"),
-    DARK("Dark (light icons)")
+	/** Like the device's theme: dark icons in light mode, light icons in dark mode. */
+	DEVICE("Follow device"),
+	LIGHT("Light (dark icons)"),
+	DARK("Dark (light icons)")
 }
 
 /** Colors of the (always dark) theme, all derived from one color. */
 data class ThemeSettings(
-    // Dark (light icons) by default: matches the dark launcher, as before this setting existed
-    val systemBarIcons: SystemBarIcons = SystemBarIcons.DARK,
-    // The theme color as HSL, until chosen the wallpaper's (see SettingsRepository.theme). Stored as
-    // HSL rather than RGB so the sliders don't drift (e.g. hue isn't lost when saturation is 0).
-    // These defaults are only used before Android 12, without wallpaper colors.
-    /** 0-360 */
-    val hue: Float = 210f,
-    /** 0-1 */
-    val saturation: Float = 0.6f,
-    /** 0-1 */
-    val lightness: Float = 0.5f,
-    /** Opacity (0 = off) of the black layer behind the app list, search results and settings. */
-    val listBackground: Float = 0f
+	// Dark (light icons) by default: matches the dark launcher, as before this setting existed
+	val systemBarIcons: SystemBarIcons = SystemBarIcons.DARK,
+	// The theme color as HSL, until chosen the wallpaper's (see SettingsRepository.theme). Stored as
+	// HSL rather than RGB so the sliders don't drift (e.g. hue isn't lost when saturation is 0).
+	// These defaults are only used before Android 12, without wallpaper colors.
+	/** 0-360 */
+	val hue: Float = 210f,
+	/** 0-1 */
+	val saturation: Float = 0.6f,
+	/** 0-1 */
+	val lightness: Float = 0.5f,
+	/** Opacity (0 = off) of the black layer behind the app list, search results and settings. */
+	val listBackground: Float = 0f
 ) {
-    companion object {
-        const val LIST_BACKGROUND_MAX = 0.9f
-    }
+	companion object {
+		const val LIST_BACKGROUND_MAX = 0.9f
+	}
 }

@@ -27,7 +27,7 @@ private fun groupByLetter(items: List<LauncherItem>): List<Pair<Char, List<Launc
 	items.groupBy { item ->
 		val firstChar = item.label.firstOrNull()?.uppercaseChar()
 		if (firstChar != null && firstChar.isLetter()) firstChar else '#'
-	}.toSortedMap().toList()
+	}.toSortedMap().map { it.key to it.value }
 
 /**
  * The launcher's data: installed apps and all settings, with the lists the UI shows derived from
@@ -58,7 +58,7 @@ class LauncherModel private constructor(private val context: Context) {
 	/** Installed apps with custom names applied, sorted by the shown name. */
 	var allApps: List<AppInfo> = emptyList(); private set
 	var favorites: List<String> = emptyList(); private set
-	var hidden: Set<String> = emptySet(); private set
+	var hidden: Set<String> = HashSet(); private set
 	var folders: List<AppFolder> = emptyList(); private set
 	var favoriteItems: List<LauncherItem> = emptyList(); private set
 
@@ -118,7 +118,7 @@ class LauncherModel private constructor(private val context: Context) {
 		listeners -= listener
 	}
 
-	private fun notifyListeners() = listeners.toList().forEach { it() }
+	private fun notifyListeners() = ArrayList(listeners).forEach { it() }
 
 	private fun reload() {
 		load()
@@ -196,7 +196,7 @@ class LauncherModel private constructor(private val context: Context) {
 			main.post {
 				installedApps = installed
 				// Drop uninstalled apps from favorites, hidden apps and folders
-				val installedPackages = installed.map { it.packageName }.toSet()
+				val installedPackages = installed.mapTo(HashSet()) { it.packageName }
 				batch {
 					repository.setFavorites(repository.favorites().filter {
 						it in installedPackages || it.toIntOrNull() != null

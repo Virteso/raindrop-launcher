@@ -19,6 +19,7 @@ import com.infesto.raindrop.data.LauncherModel
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.util.hasMediaAccess
 import com.infesto.raindrop.util.openMediaAccessSettings
+import java.nio.charset.StandardCharsets
 
 /**
  * A settings screen, shown on top of the (hidden) launcher by [MainActivity], which keeps them in a
@@ -303,7 +304,9 @@ class ScaledFrame(context: Context, private val contentWidth: Int, private val c
 
 /** Icon, label and [trailing] buttons: a row of the hidden apps and favorites screens. */
 private fun Ui.entryRow(icon: View, label: String, vararg trailing: View) =
-	horizontal(icon, space(16), text(label, singleLine = true).weighted(), *trailing).apply {
+	horizontal(icon, space(16), text(label, singleLine = true).weighted()).apply {
+		// Added one by one: spreading them into horizontal() pulls in Kotlin's SpreadBuilder
+		trailing.forEach { addView(it) }
 		setPadding(dp(16), dp(4), dp(8), dp(4))
 	}
 
@@ -337,7 +340,7 @@ class HiddenAppsScreen(activity: MainActivity) : Screen(activity) {
  */
 class FavoritesScreen(activity: MainActivity) : Screen(activity) {
 	/** The displayed favorites order; updated immediately, then saved. */
-	private val favorites = model.favoriteItems.toMutableList()
+	private val favorites = ArrayList(model.favoriteItems)
 	private val reorder = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 	private lateinit var ui: Ui
 
@@ -420,7 +423,7 @@ class FavoritesScreen(activity: MainActivity) : Screen(activity) {
 		private fun move(direction: Int): Boolean {
 			val from = favorites.indexOf(item)
 			val to = from + direction
-			if (from < 0 || to !in favorites.indices) return false
+			if (from < 0 || to < 0 || to >= favorites.size) return false
 			favorites.add(to, favorites.removeAt(from))
 			model.saveFavoritesOrder(favorites.map { it.key })
 			val neighbour = reorder.getChildAt(to)
@@ -458,7 +461,15 @@ class LicensesScreen(activity: MainActivity) : Screen(activity) {
 private fun readRaw(context: Context, id: Int): String {
 	val input = context.resources.openRawResource(id)
 	try {
-		return String(input.readBytes())
+		// A raw resource's stream knows its whole length
+		val bytes = ByteArray(input.available())
+		var read = 0
+		while (read < bytes.size) {
+			val n = input.read(bytes, read, bytes.size - read)
+			if (n < 0) break
+			read += n
+		}
+		return String(bytes, StandardCharsets.UTF_8)
 	} finally {
 		input.close()
 	}

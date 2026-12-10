@@ -215,7 +215,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		val folders = readFolders()
 		val apps = folders.firstOrNull { it.id == folderId }?.packageNames.orEmpty()
 		writeFolders(folders.filterNot { it.id == folderId })
-		putStringSet(HIDDEN, prefs.set(HIDDEN) - apps.toSet())
+		putStringSet(HIDDEN, prefs.set(HIDDEN) - apps)
 		putList(FAVORITES, prefs.list(FAVORITES) - folderId.toString())
 	}
 
@@ -231,10 +231,10 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 
 	/** A copy: the set returned by getStringSet must not be modified. */
 	private fun SharedPreferences.set(key: String): Set<String> =
-		getStringSet(key, null).orEmpty().toSet()
+		getStringSet(key, null)?.let { HashSet(it) } ?: HashSet()
 
 	private fun SharedPreferences.Editor.putList(key: String, list: List<String>) =
-		putString(key, list.joinToString(","))
+		putString(key, TextUtils.join(",", list))
 
 	private fun readFolders(): List<AppFolder> =
 		prefs.set(FOLDER_IDS).map {
@@ -247,7 +247,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		}
 
 	private fun SharedPreferences.Editor.writeFolders(folders: List<AppFolder>) {
-		val newIds = folders.map { it.id.toString() }.toSet()
+		val newIds = folders.mapTo(HashSet()) { it.id.toString() }
 		// Drop the keys of deleted folders
 		(prefs.set(FOLDER_IDS) - newIds).forEach { stale ->
 			val id = stale.toInt()

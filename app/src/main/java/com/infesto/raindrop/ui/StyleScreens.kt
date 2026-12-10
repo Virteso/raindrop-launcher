@@ -101,7 +101,7 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 			gravity = Gravity.CENTER_HORIZONTAL
 			setPaddingRelative(0, 0, dp(8), 0)
 		}
-		('A'..'E').forEachIndexed { index, letter ->
+		"ABCDE".forEachIndexed { index, letter ->
 			val active = index == 1
 			letters.addView(
 				ui.text(

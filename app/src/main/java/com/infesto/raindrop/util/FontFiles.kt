@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
+import java.util.Arrays
 
 /*
  * User-added font files, copied into the app's private storage. The folder itself is the list of
@@ -13,7 +14,11 @@ import java.io.File
 
 fun fontsDir(context: Context): File = File(context.filesDir, "fonts")
 
-fun listFontFiles(context: Context): List<String> = fontsDir(context).list()?.sorted().orEmpty()
+fun listFontFiles(context: Context): List<String> {
+	val names = fontsDir(context).list() ?: return emptyList()
+	Arrays.sort(names)
+	return names.asList()
+}
 
 /**
  * Copies the font at [uri] into the fonts' folder. Returns its file name, or null if it couldn't be

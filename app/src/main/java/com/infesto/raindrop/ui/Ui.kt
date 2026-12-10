@@ -163,7 +163,7 @@ object Popups {
 
 	fun dismissTop() = open.lastOrNull()?.dismiss()
 
-	fun dismissAll() = open.toList().forEach { it.dismiss() }
+	fun dismissAll() = ArrayList(open).forEach { it.dismiss() }
 }
 
 /** A ScrollView no taller than [maxHeight] px. */

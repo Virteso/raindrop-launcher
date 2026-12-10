@@ -34,6 +34,7 @@ android {
     }
     // Size: the app is English-only, so drop the libraries' translations
     androidResources {
+        @Suppress("UnstableApiUsage")
         localeFilters += "en"
     }
     // Size: Kotlin/version metadata isn't needed at runtime (no kotlin-reflect), nor are

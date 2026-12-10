@@ -19,6 +19,7 @@ fun listFontFiles(context: Context): List<String> = fontsDir(context).list()?.so
  * Copies the font at [uri] into the fonts' folder. Returns its file name, or null if it couldn't be
  * read or isn't a valid font (the copy is removed again in that case).
  */
+@Suppress("ConvertTryFinallyToUseCall")
 fun importFontFile(context: Context, uri: Uri): String? {
 	val resolver = context.contentResolver
 	// The file name has to be queried: picked URIs usually don't contain it (e.g. "msf:1234" from Downloads).

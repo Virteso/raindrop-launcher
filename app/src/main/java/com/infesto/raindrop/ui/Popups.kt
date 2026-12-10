@@ -1,13 +1,12 @@
 package com.infesto.raindrop.ui
 
-import android.app.Dialog
 import android.graphics.Color
 import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -15,7 +14,7 @@ import com.infesto.raindrop.R
 import com.infesto.raindrop.data.MAX_NAME_LENGTH
 import com.infesto.raindrop.data.models.AppFolder
 import com.infesto.raindrop.data.models.AppInfo
-import com.infesto.raindrop.data.models.IconShape
+import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.LauncherItem
 
 /*
@@ -24,7 +23,7 @@ import com.infesto.raindrop.data.models.LauncherItem
 
 /** Shown when long-pressing empty space on the home screen. */
 fun Ui.homeMenu(onEditPosition: () -> Unit, onHomeSettings: () -> Unit, onLauncherSettings: () -> Unit) {
-    lateinit var dialog: Dialog
+    lateinit var dialog: Popup
     fun item(label: String, icon: Int, action: () -> Unit) = menuItem(label, icon, 12) { dialog.dismiss(); action() }
     dialog = sheet(vertical(
         item("Edit favorites position", R.drawable.ic_edit, onEditPosition),
@@ -33,31 +32,35 @@ fun Ui.homeMenu(onEditPosition: () -> Unit, onHomeSettings: () -> Unit, onLaunch
     ))
 }
 
-class AppMenuActions(
-    val onSettings: () -> Unit,
-    val onUninstall: () -> Unit,
-    val onToggleFavorite: () -> Unit,
-    val onToggleHidden: () -> Unit,
-    val onAddToFolder: () -> Unit,
-    val onRemoveFromFolder: () -> Unit,
-    val onRename: () -> Unit,
-    val onLauncherSettings: () -> Unit
+/**
+ * An icon in an app or folder long-press menu. With a [badge], the icon is a folder with that small
+ * icon (e.g. plus or cross) in its corner.
+ */
+class SheetAction(val icon: Int, val description: String, val badge: Int = 0, val run: () -> Unit)
+
+/** Filled star when [isFavorite], outlined otherwise. */
+fun favoriteAction(isFavorite: Boolean, run: () -> Unit) = SheetAction(
+    if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border,
+    if (isFavorite) "Remove from favorites" else "Add to favorites", run = run
 )
 
-/** Builds the click handler of a sheet action: closes the sheet, then runs the action. */
-private typealias CloseThen = (() -> Unit) -> () -> Unit
-
 /**
- * Long-press menu of an app or folder: its name, its actions as a row of evenly spread icons, and
- * the launcher settings below.
+ * Long-press menu of an app or folder: its name, its [actions] as a row of evenly spread icons, and
+ * the launcher settings below. Any choice closes the sheet first.
  */
-private fun Ui.actionSheet(title: String, onLauncherSettings: () -> Unit, actions: Ui.(CloseThen) -> List<View>) {
-    lateinit var dialog: Dialog
-    val closeThen: CloseThen = { block -> { dialog.dismiss(); block() } }
+fun Ui.actionSheet(title: String, actions: List<SheetAction>, onLauncherSettings: () -> Unit) {
+    lateinit var dialog: Popup
     val row = horizontal().apply { setPadding(dp(16), 0, dp(16), 0) }
-    actions(closeThen).forEach { view ->
+    actions.forEach { action ->
+        val button = if (action.badge == 0) {
+            iconButton(action.icon, action.description) { dialog.dismiss(); action.run() }
+        } else {
+            folderButton(action.badge, action.description).apply {
+                setOnClickListener { dialog.dismiss(); action.run() }
+            }
+        }
         row.addView(FrameLayout(context).apply {
-            addView(view, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+            addView(button, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
     }
     val titleView = text(title, 16f, typeface = Fonts.medium, singleLine = true).apply {
@@ -66,37 +69,12 @@ private fun Ui.actionSheet(title: String, onLauncherSettings: () -> Unit, action
     }
     dialog = sheet(vertical(
         titleView, row, divider(),
-        menuItem("Raindrop Settings", R.drawable.ic_list, 12, closeThen(onLauncherSettings))
+        menuItem("Raindrop Settings", R.drawable.ic_list, 12) { dialog.dismiss(); onLauncherSettings() }
     ))
 }
 
-/** App long-press menu. Stateful icons show the current state (filled star = favorite, crossed-out eye = hidden). */
-fun Ui.appMenu(app: AppInfo, isFavorite: Boolean, isHidden: Boolean, folderName: String?, actions: AppMenuActions) =
-    actionSheet(app.label, actions.onLauncherSettings) { closeThen ->
-        listOf(
-            iconButton(R.drawable.ic_delete, "Uninstall", onClick = closeThen(actions.onUninstall)),
-            iconButton(R.drawable.ic_edit, "Rename", onClick = closeThen(actions.onRename)),
-            if (folderName != null) {
-                folderButton(R.drawable.ic_clear, "Remove from \"$folderName\"", closeThen(actions.onRemoveFromFolder))
-            } else {
-                folderButton(R.drawable.ic_add, "Add to folder", closeThen(actions.onAddToFolder))
-            },
-            iconButton(
-                if (isHidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility,
-                if (isHidden) "Unhide app" else "Hide app", onClick = closeThen(actions.onToggleHidden)
-            ),
-            favoriteButton(isFavorite, closeThen(actions.onToggleFavorite)),
-            iconButton(R.drawable.ic_info, "App info", onClick = closeThen(actions.onSettings))
-        )
-    }
-
-private fun Ui.favoriteButton(isFavorite: Boolean, onClick: () -> Unit) = iconButton(
-    if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border,
-    if (isFavorite) "Remove from favorites" else "Add to favorites", onClick = onClick
-)
-
 /** Folder icon with a small [badge] (e.g. plus or cross) in its bottom-right corner. */
-private fun Ui.folderButton(badge: Int, description: String, onClick: () -> Unit): View {
+private fun Ui.folderButton(badge: Int, description: String): View {
     val frame = FrameLayout(context)
     frame.addView(icon(R.drawable.ic_folder), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
     frame.addView(icon(badge, sizeDp = 14).apply {
@@ -107,24 +85,7 @@ private fun Ui.folderButton(badge: Int, description: String, onClick: () -> Unit
     }, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
     frame.contentDescription = description
     frame.background = circleRipple()
-    frame.setOnClickListener { onClick() }
     return frame
-}
-
-/** Long-press menu for a folder. */
-fun Ui.folderMenu(
-    folder: LauncherItem.Folder,
-    isFavorite: Boolean,
-    onRename: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onDelete: () -> Unit,
-    onLauncherSettings: () -> Unit
-) = actionSheet(folder.label, onLauncherSettings) { closeThen ->
-    listOf(
-        iconButton(R.drawable.ic_delete, "Delete folder", onClick = closeThen(onDelete)),
-        iconButton(R.drawable.ic_edit, "Rename folder", onClick = closeThen(onRename)),
-        favoriteButton(isFavorite, closeThen(onToggleFavorite))
-    )
 }
 
 /**
@@ -140,7 +101,7 @@ fun Ui.folderDialog(
 ): (LauncherItem.Folder?) -> Unit {
     val list = vertical()
     val scroll = MaxHeightScrollView(context, dp(420)).apply { addView(list) }
-    lateinit var dialog: Dialog
+    lateinit var dialog: Popup
     fun fill(folder: LauncherItem.Folder) {
         list.removeAllViews()
         if (folder.apps.isEmpty()) {
@@ -171,11 +132,11 @@ fun Ui.folderPicker(
     folders: List<AppFolder>,
     appsByPackage: Map<String, AppInfo>,
     isAppHidden: Boolean,
-    shape: IconShape,
-    onFolderSelected: (folderId: String, hideFromList: Boolean) -> Unit,
+    style: ListStyle,
+    onFolderSelected: (folderId: Int, hideFromList: Boolean) -> Unit,
     onNewFolder: (hideFromList: Boolean) -> Unit
 ) {
-    lateinit var dialog: Dialog
+    lateinit var dialog: Popup
     var hide = false
     fun pickerRow(label: String, icon: View, onClick: () -> Unit) =
         horizontal(icon, space(16), text(label, singleLine = true)).apply {
@@ -187,10 +148,10 @@ fun Ui.folderPicker(
     folders.forEach { folder ->
         val icon = IconView(context, dp(32)).apply {
             folderApps = folder.packageNames.mapNotNull { appsByPackage[it] }
-            this.shape = shape
+            this.style = style
             folderColor = folderBackground(colors)
         }
-        list.addView(pickerRow(folder.name, icon) { onFolderSelected(folder.id, hide) })
+        list.addView(pickerRow(folder.label, icon) { onFolderSelected(folder.id, hide) })
     }
     list.addView(pickerRow("New folder…", FrameLayout(context).apply {
         addView(icon(R.drawable.ic_add), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
@@ -222,7 +183,7 @@ fun Ui.nameDialog(
     /** Whether an empty name can be confirmed (e.g. to restore an app's own name). */
     allowBlank: Boolean = false
 ) {
-    lateinit var dialog: Dialog
+    lateinit var dialog: Popup
     val counter = text("", 12f, colors.onSurfaceVariant).apply { setPadding(dp(16), dp(4), 0, 0) }
     val field = textField(initialName.take(MAX_NAME_LENGTH), placeholder).apply {
         filters = arrayOf(InputFilter.LengthFilter(MAX_NAME_LENGTH))
@@ -247,9 +208,10 @@ fun Ui.nameDialog(
     update()
     val body = vertical(field, counter).apply { setPadding(dp(24), 0, dp(24), 0) }
     dialog = this.dialog(title, body, textButton("Cancel") { dialog.dismiss() }, confirm)
-    dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
     field.setSelection(field.text.length)
     field.requestFocus()
+    // Once the field is attached and focused
+    field.post { context.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }
 }
 
 /** Outlined single-line text field in the theme's colors. */
@@ -265,7 +227,7 @@ fun Ui.textField(value: String, hint: String) = EditText(context).apply {
 }
 
 fun Ui.defaultLauncherDialog(onSettings: () -> Unit) {
-    lateinit var dialog: Dialog
+    lateinit var dialog: Popup
     val body = text(
         "Raindrop Launcher is not currently set as your default home app. Would you like to set it now?",
         14f, colors.onSurfaceVariant
@@ -274,5 +236,21 @@ fun Ui.defaultLauncherDialog(onSettings: () -> Unit) {
         "Set as Default Launcher", body,
         textButton("Later") { dialog.dismiss() },
         textButton("Settings") { dialog.dismiss(); onSettings() }
+    )
+}
+
+/** Explains why the media controls need notification access; [onAllow] turns them on and opens the system screen. */
+fun Ui.mediaAccessDialog(onAllow: () -> Unit) {
+    lateinit var dialog: Popup
+    val body = text(
+        "Raindrop can show controls for music and other playing media on the home screen. Android only " +
+            "shares what's playing with apps that have notification access. Raindrop doesn't read or store " +
+            "your notifications.",
+        14f, colors.onSurfaceVariant
+    ).apply { setPadding(dp(24), 0, dp(24), 0) }
+    dialog = this.dialog(
+        "Media Controls", body,
+        textButton("Not now") { dialog.dismiss() },
+        textButton("Allow") { dialog.dismiss(); onAllow() }
     )
 }

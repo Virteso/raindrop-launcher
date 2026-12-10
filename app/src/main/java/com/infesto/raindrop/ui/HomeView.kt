@@ -17,7 +17,7 @@ import com.infesto.raindrop.data.models.LauncherItem
 /** Callbacks for moving the favorites block; non-null puts [HomeView] in edit mode. */
 class PositionEdit(
     /** Called with the drag distance in px (physical screen directions, not mirrored). */
-    val onMoveBy: (dx: Float, dy: Float) -> Unit,
+    val onMoveBy: (dx: Int, dy: Int) -> Unit,
     val onAccept: () -> Unit,
     /** Shown once the block has been moved; returns it to where it was when editing started. */
     val onReset: (() -> Unit)?
@@ -27,10 +27,10 @@ class PositionEdit(
 data class HomeConfig(
     val items: List<LauncherItem>,
     val look: Look,
-    /** Fraction of the screen height (from the top) where the favorites start. */
-    val anchor: Float,
-    /** Extra distance (dp) from the screen side. */
-    val sideInset: Float,
+    /** Where the favorites start (px from the top). */
+    val anchorY: Int,
+    /** Extra distance (px) from the screen side. */
+    val sideInset: Int,
     val showLabels: Boolean,
     /** A clock just above the favorites (it moves with them). */
     val showClock: Boolean,
@@ -41,8 +41,8 @@ data class HomeConfig(
 )
 
 /**
- * The home screen: a column of favorites whose first item starts [HomeConfig.anchor] of the screen
- * height down from the top, with the optional clock and media controls just above. Scrolls only
+ * The home screen: a column of favorites whose first item starts [HomeConfig.anchorY] px down from
+ * the top, with the optional clock and media controls just above. Scrolls only
  * when the favorites don't fit below that point. Without [interactive] it's a preview that only draws.
  */
 @SuppressLint("ViewConstructor")
@@ -94,7 +94,8 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
             context.dp(SIDE_INDEX_WIDTH), config.insetBottom + context.dp(16)
         )
         topBox.setPadding(0, config.insetTop, 0, 0)
-        updateTopSpace()
+        // If the clock doesn't fit below the status bar, the space grows instead of cutting it off
+        topBox.minimumHeight = config.anchorY
 
         if (old == null || old.items != config.items || old.look !== look || old.showLabels != config.showLabels) {
             favorites.removeAllViews()
@@ -149,23 +150,12 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 
     private fun rowHeight() = (context.dpf(ITEM_ROW_HEIGHT.toFloat()) * (config?.look?.style?.appScale ?: 1f)).toInt()
 
-    private fun updateTopSpace() {
-        val config = config ?: return
-        // If the clock doesn't fit below the status bar, the space grows instead of cutting it off
-        topBox.minimumHeight = (height * config.anchor).toInt()
-    }
-
     fun setEdit(edit: PositionEdit?) {
         editOverlay.setEdit(edit)
         editOverlay.visibility = if (edit != null) VISIBLE else GONE
         // While editing, at least one row high so the side line and handle show without favorites
         favorites.minimumHeight = if (edit != null) rowHeight() else 0
         placeEditBars()
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        post { updateTopSpace() }
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -246,8 +236,8 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
     }
 
     private inner class DragListener(private val vertical: Boolean) : OnTouchListener {
-        private var lastX = 0f
-        private var lastY = 0f
+        private var lastX = 0
+        private var lastY = 0
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(view: View, event: MotionEvent): Boolean {
@@ -257,16 +247,16 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
                     view.isPressed = true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - lastX
-                    val dy = event.rawY - lastY
-                    edit?.onMoveBy?.invoke(if (vertical) 0f else dx, if (vertical) dy else 0f)
+                    val dx = event.rawX.toInt() - lastX
+                    val dy = event.rawY.toInt() - lastY
+                    edit?.onMoveBy?.invoke(if (vertical) 0 else dx, if (vertical) dy else 0)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
 	                view.isPressed = false
                 }
             }
-            lastX = event.rawX
-            lastY = event.rawY
+            lastX = event.rawX.toInt()
+            lastY = event.rawY.toInt()
             return true
         }
     }

@@ -1,4 +1,4 @@
-// values(), not entries: entries pulls in Kotlin's EnumEntries list classes (size)
+// (size) values(), not entries: entries pulls in Kotlin's EnumEntries list classes
 @file:Suppress("EnumValuesSoftDeprecate")
 
 package com.infesto.raindrop.ui
@@ -22,7 +22,6 @@ import com.infesto.raindrop.data.models.IconShape
 import com.infesto.raindrop.data.models.ListFont
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.SystemBarIcons
-import com.infesto.raindrop.data.models.ThemeColor
 import com.infesto.raindrop.data.models.ThemeSettings
 import java.util.Date
 import kotlin.math.roundToInt
@@ -39,10 +38,21 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
     private val previewHolder = FrameLayout(activity)
     private var reset: View? = null
 
+    /** The saved theme [theme] started from, to tell whether it was edited. */
+    private var savedTheme = model.theme
+
     private val changed get() = style != model.listStyle || theme != model.theme
 
+    override fun onModelChanged() {
+        // An unedited draft follows outside changes (e.g. a new wallpaper color); otherwise accepting
+        // would save the old wallpaper color as a chosen one
+        if (theme == savedTheme) theme = model.theme
+        savedTheme = model.theme
+        render()
+    }
+
     override fun render() {
-        ui = Ui(activity, colorsFor(activity, theme))
+        ui = Ui(activity, colorsFor(theme))
         val items = ArrayList<View>()
         (previewHolder.parent as? ViewGroup)?.removeView(previewHolder)
         items += previewHolder
@@ -63,7 +73,7 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
     /** Redraws only the preview (cheap enough for every slider step). */
     protected fun updatePreview() {
         previewHolder.removeAllViews()
-        val look = Look(activity, style, colorsFor(activity, theme))
+        val look = Look(activity, style, colorsFor(theme))
         // The darkened background is the screen's own (the preview is drawn over it, not darkened twice)
         background?.setBackgroundColor(look.colors.listBackground)
         val preview = preview(look)
@@ -162,14 +172,7 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
     override fun content(items: MutableList<View>) {
         items += ui.sectionTitle("Color")
-        ThemeColor.values().forEach { color ->
-            if (color == ThemeColor.WALLPAPER && !supportsWallpaperColors) return@forEach
-            items += ui.choiceRow(color.label, theme.color == color) {
-                theme = theme.copy(color = color)
-                render()
-            }
-        }
-        if (theme.color == ThemeColor.CUSTOM) items += colorPicker()
+        items += colorPicker()
         // 5% steps: 0..90% is 18 intervals
         items += ui.percentSlider(
             "Darken background (app list & settings)", theme.listBackground, 0f, ThemeSettings.LIST_BACKGROUND_MAX,
@@ -258,13 +261,19 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
             theme = theme.copy(lightness = it)
         })
 
-        if (model.savedColors.isNotEmpty()) {
-            column.addView(ui.text("Saved colors (long-press to remove)", 14f, ui.colors.onSurfaceVariant).apply {
+        // The wallpaper's color first (choosing it makes the theme follow the wallpaper again)
+        val wallpaper = model.wallpaperColor
+        val wallpaperHex = wallpaper?.let { hslToHex(it[0], it[1], it[2]) }
+        val swatches = (listOfNotNull(wallpaperHex) + model.savedColors).distinct()
+        if (swatches.isNotEmpty()) {
+            val caption = if (model.savedColors.isEmpty()) "Wallpaper color" else "Wallpaper and saved colors (long-press to remove)"
+            column.addView(ui.text(caption, 14f, ui.colors.onSurfaceVariant).apply {
                 setPadding(0, dp(8), 0, dp(8))
             })
             val row = ui.horizontal()
-            model.savedColors.forEach { saved ->
-                val hsl = hexToHsl(saved) ?: return@forEach
+            swatches.forEach { saved ->
+                // The exact wallpaper values (not rounded via hex), so it counts as following the wallpaper
+                val hsl = (if (saved == wallpaperHex) wallpaper else hexToHsl(saved)) ?: return@forEach
                 val selected = saved == hex()
                 row.addView(View(activity).apply {
                     background = ripple(oval(
@@ -276,7 +285,7 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
                         theme = theme.copy(hue = hsl[0], saturation = hsl[1], lightness = hsl[2])
                         render()
                     }
-                    setOnLongClickListener { model.removeSavedColor(saved); true }
+                    if (saved in model.savedColors) setOnLongClickListener { model.removeSavedColor(saved); true }
                     layoutParams = lp(dp(40), dp(40)).apply { marginEnd = dp(12) }
                 })
             }
@@ -317,6 +326,14 @@ class AppsScreen(activity: MainActivity) : StyleScreen(activity, "Apps") {
                 style = style.copy(iconShape = shape)
                 render()
             }
+        }
+        if (style.iconShape != IconShape.SYSTEM) {
+            // 5% steps: 0..100% is 20 intervals
+            items += ui.percentSlider(
+                "Rounding", style.iconRoundness, 0f, 1f, steps = 19,
+                onChange = { style = style.copy(iconRoundness = it); updatePreview() },
+                onDone = { render() }
+            )
         }
         items += ui.sectionTitle("Font (app names)")
         fontChoices(items, style.appFont) { style = style.copy(appFont = it) }

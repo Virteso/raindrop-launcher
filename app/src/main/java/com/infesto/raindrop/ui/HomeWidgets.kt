@@ -49,6 +49,8 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 
     init {
         orientation = VERTICAL
+        // To the layout's start (right when mirrored), not by each text's own direction
+        textAlignment = TEXT_ALIGNMENT_VIEW_START
         setPadding(context.dp(16), context.dp(8), context.dp(16), context.dp(8))
         addView(time)
         addView(date)
@@ -149,6 +151,7 @@ class MediaView(context: Context) : LinearLayout(context) {
         artist.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         addView(LinearLayout(context).apply {
             orientation = VERTICAL
+            textAlignment = TEXT_ALIGNMENT_VIEW_START
             addView(title)
             addView(artist)
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))

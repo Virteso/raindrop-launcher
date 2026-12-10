@@ -10,19 +10,12 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.BaseAdapter
-import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ListView
 import android.widget.ScrollView
-import android.widget.TextView
 import com.infesto.raindrop.MainActivity
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.LauncherModel
-import com.infesto.raindrop.data.groupByLetter
-import com.infesto.raindrop.data.models.AppInfo
-import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.util.hasMediaAccess
 import com.infesto.raindrop.util.openMediaAccessSettings
 
@@ -105,8 +98,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     override fun render() {
         val ui = activity.ui()
         scaffold(ui, "Raindrop Settings", scrollList(ui, listOf(
-            ui.menuItem("Manage Favorites", R.drawable.ic_star) { activity.push(ManageFavoritesScreen(activity)) },
-            ui.menuItem("Manage Hidden Apps", R.drawable.ic_visibility) { activity.push(ManageHiddenScreen(activity)) },
+            ui.menuItem("Favorites", R.drawable.ic_star) { activity.push(FavoritesScreen(activity)) },
+            ui.menuItem("Hidden Apps", R.drawable.ic_visibility_off) { activity.push(HiddenAppsScreen(activity)) },
             ui.menuItem("Theme", R.drawable.ic_brush) { activity.push(ThemeScreen(activity)) },
             ui.menuItem("Alphabet", ui.textIcon("Abc")) { activity.push(AlphabetScreen(activity)) },
             ui.menuItem("Apps", R.drawable.ic_apps) { activity.push(AppsScreen(activity)) },
@@ -148,7 +141,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
                 openMediaAccessSettings(activity)
             }
         }
-        items += ui.menuItem("Manage Favorites", R.drawable.ic_star) { activity.push(ManageFavoritesScreen(activity)) }
+        items += ui.menuItem("Reorder favorites", R.drawable.ic_star) { activity.push(FavoritesScreen(activity)) }
         val (bar, _) = bottomBar(ui, changed, onReset = {
             showLabels = model.showFavoriteLabels
             showIndex = model.showHomeIndex
@@ -169,14 +162,14 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
         val look = activity.look
         val home = HomeView(activity, interactive = false)
         home.bind(HomeConfig(
-            model.favoriteItems, look, model.homeAnchor, model.homeSideInset, showLabels, showClock, showMedia,
+            model.favoriteItems, look, model.homeAnchorY(screenH), model.homeSideInset, showLabels, showClock, showMedia,
             activity.insetTop, activity.insetBottom
         ))
         val index = SideIndexView(activity).apply {
             interactive = false
             this.look = look
             letters = activity.indexLetters()
-            topSpace = (screenH * model.homeAnchor).toInt()
+            topSpace = model.homeAnchorY(screenH)
             bottomSpace = activity.insetBottom + dp(16)
             lettersVisible = showIndex
             layoutDirection = look.style.layoutDirection
@@ -226,98 +219,43 @@ class ScaledFrame(context: Context, private val contentWidth: Int, private val c
     override fun onInterceptTouchEvent(ev: MotionEvent) = true
 }
 
-/** Entries of the favorites/hidden managers' app lists. */
-private class CheckEntry(val kind: Int, val text: String? = null, val app: AppInfo? = null) {
-    companion object {
-        const val TITLE = 0
-        const val LETTER = 1
-        const val APP = 2
-        const val DIVIDER = 3
-    }
-}
-
-/** A-Z app list with letter headers and a checkbox per app. */
-private class CheckListAdapter(
-    private val ui: Ui,
-    var entries: List<CheckEntry>,
-    private val isChecked: (AppInfo) -> Boolean
-) : BaseAdapter() {
-    override fun getCount() = entries.size
-    override fun getItem(position: Int) = entries[position]
-    override fun getItemId(position: Int) = position.toLong()
-    override fun getViewTypeCount() = 4
-    override fun getItemViewType(position: Int) = entries[position].kind
-    override fun areAllItemsEnabled() = false
-    override fun isEnabled(position: Int) = entries[position].kind == CheckEntry.APP
-
-    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-        val entry = entries[position]
-        return when (entry.kind) {
-            CheckEntry.TITLE -> ui.sectionTitle(entry.text.orEmpty())
-            CheckEntry.DIVIDER -> ui.vertical(ui.divider())
-            CheckEntry.LETTER -> ((convertView as? TextView) ?: ui.text("", 14f, ui.colors.secondary, Fonts.medium).apply {
-                setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8))
-            }).apply { text = entry.text }
-            else -> {
-                val row = convertView as? LinearLayout ?: ui.checkRow("", IconView(ui.context, ui.dp(32)), ui.checkBox(false))
-                val app = entry.app!!
-                (row.getChildAt(0) as IconView).apply { this.app = app; invalidate() }
-                (row.getChildAt(2) as TextView).text = app.label
-                (row.getChildAt(3) as CheckBox).isChecked = isChecked(app)
-                row
-            }
-        }
-    }
-}
-
-private fun appEntries(groups: List<Pair<String, List<AppInfo>>>) = groups.flatMap { (letter, apps) ->
-    listOf(CheckEntry(CheckEntry.LETTER, letter)) + apps.map { CheckEntry(CheckEntry.APP, app = it) }
-}
-
-private fun checkList(ui: Ui, adapter: CheckListAdapter, header: View?, onToggle: (AppInfo) -> Unit): ListView =
-    ListView(ui.context).apply {
-        divider = null
-        isVerticalScrollBarEnabled = false
-        clipToPadding = false
-        if (header != null) addHeaderView(header, null, false)
-        setAdapter(adapter)
-        setOnItemClickListener { _, _, position, _ ->
-            adapter.entries.getOrNull(position - headerViewsCount)?.app?.let(onToggle)
-        }
+/** Icon, label and [trailing] buttons: a row of the hidden apps and favorites screens. */
+private fun Ui.entryRow(icon: View, label: String, vararg trailing: View) =
+    horizontal(icon, space(16), text(label, singleLine = true).weighted(), *trailing).apply {
+        setPadding(dp(16), dp(4), dp(8), dp(4))
     }
 
-class ManageHiddenScreen(activity: MainActivity) : Screen(activity) {
-    // Split once on entry so rows don't jump between sections while toggling
-    private val apps = model.allApps
-    private val initiallyHidden = apps.filter { it.packageName in model.hidden }
-    private val visibleGroups = groupByLetter(apps.filter { it.packageName !in model.hidden }) { it.label }
-    private var adapter: CheckListAdapter? = null
+/** Shown instead of an empty list. */
+private fun Ui.emptyNote(value: String) = text(value, 14f, colors.onSurfaceVariant).apply {
+    setPadding(dp(16), dp(16), dp(16), dp(16))
+}
 
+/** The hidden apps (hidden from their long-press menu), each with a button to show it in the app list again. */
+class HiddenAppsScreen(activity: MainActivity) : Screen(activity) {
     override fun render() {
         val ui = activity.ui()
-        val entries = ArrayList<CheckEntry>()
-        if (initiallyHidden.isNotEmpty()) {
-            entries += CheckEntry(CheckEntry.TITLE, "Currently Hidden")
-            initiallyHidden.forEach { entries += CheckEntry(CheckEntry.APP, app = it) }
-            entries += CheckEntry(CheckEntry.DIVIDER)
+        val rows = model.allApps.filter { it.packageName in model.hidden }.map { app ->
+            val icon = IconView(activity, dp(32)).apply {
+                style = model.listStyle
+                this.app = app
+            }
+            ui.entryRow(icon, app.label, ui.iconButton(R.drawable.ic_visibility, "Unhide ${app.label}") {
+                model.toggleHidden(app.packageName)
+            })
         }
-        entries += appEntries(visibleGroups)
-        val adapter = CheckListAdapter(ui, entries) { it.packageName in model.hidden }.also { adapter = it }
-        scaffold(ui, "Manage Hidden Apps", checkList(ui, adapter, null) { model.toggleHidden(it.packageName) })
-    }
-
-    override fun onModelChanged() {
-        adapter?.notifyDataSetChanged()
+        val content = rows.ifEmpty { listOf(ui.emptyNote("No hidden apps. Apps are hidden from their long-press menu.")) }
+        scaffold(ui, "Hidden Apps", scrollList(ui, content))
     }
 }
 
-class ManageFavoritesScreen(activity: MainActivity) : Screen(activity) {
-    // Snapshots, so items don't jump around while toggling
-    private val apps = model.allApps
-    private val appsByPackage = apps.associateBy { it.packageName }
+/**
+ * The favorites (added from an app's or folder's long-press menu) in their home screen order: drag
+ * to reorder, or remove.
+ */
+class FavoritesScreen(activity: MainActivity) : Screen(activity) {
+    private val appsByPackage = model.allApps.associateBy { it.packageName }
     /** The displayed favorites order; updated immediately, then saved. */
     private val favorites = model.favorites.toMutableList()
-    private var adapter: CheckListAdapter? = null
     private val reorder = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private lateinit var ui: Ui
 
@@ -325,40 +263,31 @@ class ManageFavoritesScreen(activity: MainActivity) : Screen(activity) {
         ui = activity.ui()
         (reorder.parent as? ViewGroup)?.removeView(reorder)
         fillReorder()
-        val header = ui.vertical(ui.sectionTitle("Reorder Favorites"), reorder, ui.divider(), ui.sectionTitle("Toggle Favorites"))
-        val adapter = CheckListAdapter(ui, appEntries(groupByLetter(apps) { it.label })) { it.packageName in favorites }
-            .also { adapter = it }
-        scaffold(ui, "Manage Favorites", checkList(ui, adapter, header) { toggle(it.packageName) })
+        scaffold(ui, "Favorites", scrollList(ui, listOf(reorder)))
     }
 
     // Only this screen changes the favorites meanwhile: rebuilding would interrupt a drag
     override fun onModelChanged() {}
 
-    private fun toggle(entry: String) {
-        val removed = entry in favorites
-        if (removed) favorites -= entry else favorites += entry
-        model.saveFavoritesOrder(favorites, removed = entry.takeIf { removed })
+    private fun remove(entry: String) {
+        favorites -= entry
+        model.saveFavoritesOrder(favorites, removed = entry)
         fillReorder()
-        adapter?.notifyDataSetChanged()
     }
 
     private fun fillReorder() {
         reorder.removeAllViews()
-        if (favorites.isEmpty()) {
-            reorder.addView(ui.text("No favorites selected.", 14f).apply { setPadding(dp(16), dp(16), dp(16), dp(16)) })
-        }
+        if (favorites.isEmpty()) reorder.addView(ui.emptyNote("No favorites. Apps and folders are added from their long-press menu."))
         favorites.forEach { entry -> reorderRow(entry)?.let { reorder.addView(it) } }
     }
 
     @SuppressLint("ClickableViewAccessibility") // the handle is drag-only, with nothing to click
     private fun reorderRow(entry: String): View? {
-        val folder = if (entry.startsWith(LauncherItem.FOLDER_PREFIX)) {
-            model.folders.find { it.id == entry.removePrefix(LauncherItem.FOLDER_PREFIX) }
-        } else null
+        val folder = entry.toIntOrNull()?.let { id -> model.folders.find { it.id == id } }
         val app = if (folder == null) appsByPackage[entry] else null
-        val label = folder?.name ?: app?.label ?: return null
+        val label = folder?.label ?: app?.label ?: return null
         val icon = IconView(activity, dp(32)).apply {
-            shape = model.listStyle.iconShape
+            style = model.listStyle
             if (folder != null) {
                 folderApps = folder.packageNames.mapNotNull { appsByPackage[it] }
                 folderColor = folderBackground(ui.colors)
@@ -366,14 +295,14 @@ class ManageFavoritesScreen(activity: MainActivity) : Screen(activity) {
                 this.app = app
             }
         }
-        val remove = ui.iconButton(R.drawable.ic_delete, "Remove from favorites") { toggle(entry) }
+        val remove = ui.iconButton(R.drawable.ic_delete, "Remove from favorites") { remove(entry) }
             .apply { imageTintList = ColorStateList.valueOf(ui.colors.onSurfaceVariant) }
         // Drag handle: dragging starts immediately here (no long-press)
         val handle = ui.icon(R.drawable.ic_menu, ui.colors.onSurfaceVariant, 48).apply {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             contentDescription = "Drag to reorder"
         }
-        val row = ui.horizontal(icon, ui.space(16), ui.text(label, singleLine = true).weighted(), remove, handle).apply { setPadding(dp(16), dp(4), 0, dp(4)) }
+        val row = ui.entryRow(icon, label, remove, handle)
         handle.setOnTouchListener(ReorderDrag(row, entry))
         return row
     }

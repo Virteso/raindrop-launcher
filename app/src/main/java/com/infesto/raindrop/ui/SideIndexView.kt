@@ -22,19 +22,18 @@ const val SIDE_INDEX_WIDTH = SCRUBBER_WIDTH + SCRUBBER_EDGE_INSET
 
 /**
  * Start padding (px) for the favorites and app list: room for the opposite scrub strip (beyond the
- * rows' own 16dp padding) plus the user's extra [sideInset] (dp).
+ * rows' own 16dp padding) plus the user's extra [sideInset] (px).
  */
-fun listStartPadding(context: Context, sideInset: Float): Int =
-    context.dp((OPPOSITE_SCRUBBER_WIDTH + SCRUBBER_EDGE_INSET - 16).coerceAtLeast(0)) +
-        context.dpf(sideInset).roundToInt()
+fun listStartPadding(context: Context, sideInset: Int): Int =
+    context.dp((OPPOSITE_SCRUBBER_WIDTH + SCRUBBER_EDGE_INSET - 16).coerceAtLeast(0)) + sideInset
 
 /**
  * Full-screen overlay with a vertical letter index on the end edge, an invisible scrub strip on the
  * start edge that works the same way, and a letter bubble that follows the finger while scrubbing.
  * Only the two strips take touches. Mirrors itself in a right-to-left layout.
  *
- * The strips are inset from the screen edges: touches in the outermost ~20dp are claimed by the
- * system back gesture when gesture navigation is enabled.
+ * The strips reach to the screen edges; the index itself is drawn inset from the edge. With gesture
+ * navigation, the system back gesture still gets touches that start in the outermost ~20dp.
  */
 class SideIndexView(context: Context) : View(context) {
     var letters: List<String> = emptyList()
@@ -75,12 +74,12 @@ class SideIndexView(context: Context) : View(context) {
             return if (rtl) fromEdge else width - fromEdge
         }
 
+    /** Whether [x] is in either strip, each running from its screen edge to the strip's inner side. */
     private fun inStrip(x: Float): Boolean {
         val fromStart = if (rtl) width - x else x
         val fromEnd = width - fromStart
         val inset = SCRUBBER_EDGE_INSET * density
-        return fromEnd in inset..(inset + SCRUBBER_WIDTH * density) ||
-            fromStart in inset..(inset + OPPOSITE_SCRUBBER_WIDTH * density)
+        return fromEnd <= inset + SCRUBBER_WIDTH * density || fromStart <= inset + OPPOSITE_SCRUBBER_WIDTH * density
     }
 
     @SuppressLint("ClickableViewAccessibility")

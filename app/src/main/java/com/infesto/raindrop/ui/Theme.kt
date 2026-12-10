@@ -1,5 +1,6 @@
 package com.infesto.raindrop.ui
 
+import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -8,15 +9,11 @@ import android.view.View
 import com.infesto.raindrop.data.models.FontChoice
 import com.infesto.raindrop.data.models.ListFont
 import com.infesto.raindrop.data.models.ListStyle
-import com.infesto.raindrop.data.models.ThemeColor
 import com.infesto.raindrop.data.models.ThemeSettings
 import com.infesto.raindrop.util.fontsDir
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-/** Whether wallpaper (Material You) colors are available on this device. */
-val supportsWallpaperColors = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /** The (always dark) color roles used by the UI, named like Material's. ARGB ints. */
 class Colors(
@@ -41,55 +38,16 @@ class Colors(
 
 fun withAlpha(color: Int, alpha: Float): Int = ((alpha * 255).roundToInt() shl 24) or (color and 0xFFFFFF)
 
-fun colorsFor(context: Context, settings: ThemeSettings): Colors {
-    val listBackground = withAlpha(Color.BLACK, settings.listBackground)
-    return when (settings.color) {
-        ThemeColor.WALLPAPER -> wallpaperColors(context, listBackground)
-        ThemeColor.CUSTOM -> customColors(settings.hue, settings.saturation, settings.lightness, listBackground)
-        ThemeColor.DEFAULT -> defaultColors(listBackground)
-    }
-}
-
-/** Material's baseline dark scheme. */
-private fun defaultColors(listBackground: Int) = Colors(
-    primary = 0xFFD0BCFF.toInt(), onPrimary = 0xFF381E72.toInt(),
-    primaryContainer = 0xFF4F378B.toInt(), onPrimaryContainer = 0xFFEADDFF.toInt(),
-    secondary = 0xFFCCC2DC.toInt(), secondaryContainer = 0xFF4A4458.toInt(),
-    onSecondaryContainer = 0xFFE8DEF8.toInt(),
-    onBackground = 0xFFE6E0E9.toInt(), surface = 0xFF141218.toInt(),
-    surfaceVariant = 0xFF49454F.toInt(), onSurfaceVariant = 0xFFCAC4D0.toInt(), outline = 0xFF938F99.toInt(),
-    surfaceContainerLow = 0xFF1D1B20.toInt(), surfaceContainer = 0xFF211F26.toInt(),
-    surfaceContainerHigh = 0xFF2B2930.toInt(),
-    listBackground = listBackground
-)
-
-/** Material You colors from the system's wallpaper-based palettes (Android 12+; the default colors before). */
-private fun wallpaperColors(context: Context, listBackground: Int): Colors {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return defaultColors(listBackground)
-    fun c(id: Int) = context.getColor(id)
-    return Colors(
-        primary = c(android.R.color.system_accent1_200), onPrimary = c(android.R.color.system_accent1_800),
-        primaryContainer = c(android.R.color.system_accent1_700),
-        onPrimaryContainer = c(android.R.color.system_accent1_100),
-        secondary = c(android.R.color.system_accent2_200),
-        secondaryContainer = c(android.R.color.system_accent2_700),
-        onSecondaryContainer = c(android.R.color.system_accent2_100),
-        onBackground = c(android.R.color.system_neutral1_100), surface = c(android.R.color.system_neutral1_900),
-        surfaceVariant = c(android.R.color.system_neutral2_700),
-        onSurfaceVariant = c(android.R.color.system_neutral2_200), outline = c(android.R.color.system_neutral2_400),
-        surfaceContainerLow = c(android.R.color.system_neutral1_900),
-        surfaceContainer = c(android.R.color.system_neutral1_900),
-        surfaceContainerHigh = c(android.R.color.system_neutral1_800),
-        listBackground = listBackground
-    )
-}
-
 /**
- * A dark scheme around a single HSL color, built from lightness steps that roughly follow
+ * A dark scheme around the theme's single HSL color, built from lightness steps that roughly follow
  * Material's tonal roles. The accent follows the chosen lightness but is kept light enough to read;
  * neutrals get a faint tint of the hue, like Material You.
  */
-private fun customColors(hue: Float, saturation: Float, lightness: Float, listBackground: Int): Colors {
+fun colorsFor(settings: ThemeSettings): Colors {
+    val hue = settings.hue
+    val saturation = settings.saturation
+    val lightness = settings.lightness
+    val listBackground = withAlpha(Color.BLACK, settings.listBackground)
     fun accent(l: Float) = hsl(hue, saturation, l)
     fun muted(l: Float) = hsl(hue, saturation * 0.4f, l)
     fun neutral(l: Float) = hsl(hue, saturation * 0.12f, l)
@@ -128,7 +86,22 @@ fun hslToHex(hue: Float, saturation: Float, lightness: Float): String =
 fun hexToHsl(hex: String): FloatArray? {
     val digits = hex.trim().removePrefix("#")
     if (digits.length != 6) return null
-    val rgb = digits.toIntOrNull(16) ?: return null
+    return colorToHsl(digits.toIntOrNull(16) ?: return null)
+}
+
+/**
+ * The home screen wallpaper's main color as HSL, where a new theme color starts. Read from the
+ * wallpaper itself, so it doesn't depend on the device applying Material You colors. Null before
+ * Android 8.1 or when the wallpaper reports no colors. Asks the system service: LauncherModel caches it.
+ */
+fun wallpaperHsl(context: Context): FloatArray? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
+    val colors = WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+    return colors?.let { colorToHsl(it.primaryColor.toArgb()) }
+}
+
+/** HSL (hue, saturation, lightness) of an RGB color. */
+fun colorToHsl(rgb: Int): FloatArray {
     val r = (rgb shr 16 and 0xFF) / 255f
     val g = (rgb shr 8 and 0xFF) / 255f
     val b = (rgb and 0xFF) / 255f

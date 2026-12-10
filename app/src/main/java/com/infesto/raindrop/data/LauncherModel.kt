@@ -1,8 +1,10 @@
 package com.infesto.raindrop.data
 
 import android.annotation.SuppressLint
+import android.app.WallpaperManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.infesto.raindrop.data.models.AppFolder
@@ -10,23 +12,23 @@ import com.infesto.raindrop.data.models.AppInfo
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.ThemeSettings
+import com.infesto.raindrop.ui.wallpaperHsl
 import com.infesto.raindrop.util.deleteFontFile
 import com.infesto.raindrop.util.getInstalledApps
 import com.infesto.raindrop.util.importFontFile
 import com.infesto.raindrop.util.listFontFiles
-import java.util.UUID
 import java.util.concurrent.Executors
 
 /** Maximum length of custom app names and folder names. */
 const val MAX_NAME_LENGTH = 30
 
-/** Groups items by the first letter of [label] (non-letters under "#", sorted last). */
+/** Groups items by the first letter of [label] (non-letters under "#"). */
 fun <T> groupByLetter(items: List<T>, label: (T) -> String): List<Pair<String, List<T>>> =
     items.groupBy { item ->
         val firstChar = label(item).firstOrNull()?.uppercaseChar()
         if (firstChar != null && firstChar.isLetter()) firstChar.toString() else "#"
     }.toSortedMap { a, b ->
-        if (a == "#") 1 else if (b == "#") -1 else a.compareTo(b)
+        a.compareTo(b)
     }.toList()
 
 /**
@@ -64,15 +66,21 @@ class LauncherModel private constructor(private val context: Context) {
     var alphabeticalItems: List<LauncherItem> = emptyList(); private set
     /** [alphabeticalItems] grouped by first letter. */
     var letterGroups: List<Pair<String, List<LauncherItem>>> = emptyList(); private set
+    /** Where favorites start, in px from the top; negative means unset (see [homeAnchorY]). */
     var homeAnchor = SettingsRepository.DEFAULT_HOME_ANCHOR; private set
-    /** Extra distance (dp) of the favorites and app list from the screen side. */
-    var homeSideInset = 0f; private set
+    /** Extra distance of the favorites and app list from the screen side, in px. */
+    var homeSideInset = 0; private set
+
+    /** [homeAnchor] for a screen [screenHeight] px tall: unset is a quarter of the way down. */
+    fun homeAnchorY(screenHeight: Int) = if (homeAnchor < 0) screenHeight / 4 else homeAnchor
     var showFavoriteLabels = true; private set
     var showHomeIndex = true; private set
     var showHomeClock = false; private set
     var showHomeMedia = false; private set
     var listStyle = ListStyle(); private set
     var theme = ThemeSettings(); private set
+    /** The wallpaper's main color as HSL (see [wallpaperHsl]), kept up to date while the process runs. */
+    var wallpaperColor: FloatArray? = wallpaperHsl(context); private set
     /** User-saved colors as "#RRGGBB". */
     var savedColors: List<String> = emptyList(); private set
     /** File names of the user's font files. */
@@ -81,6 +89,15 @@ class LauncherModel private constructor(private val context: Context) {
     init {
         load()
         refreshApps()
+        // A new wallpaper: the theme color follows it until one is chosen
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            WallpaperManager.getInstance(context).addOnColorsChangedListener({ _, which ->
+                if (which and WallpaperManager.FLAG_SYSTEM != 0) {
+                    wallpaperColor = wallpaperHsl(context)
+                    reload()
+                }
+            }, main)
+        }
         worker.execute {
             val files = listFontFiles(context)
             main.post { fontFiles = files; notifyListeners() }
@@ -120,7 +137,7 @@ class LauncherModel private constructor(private val context: Context) {
         showHomeClock = repository.showHomeClock()
         showHomeMedia = repository.showHomeMedia()
         listStyle = repository.listStyle()
-        theme = repository.theme()
+        theme = repository.theme(wallpaperColor)
         savedColors = repository.savedColors()
 
         val appsByPackage = allApps.associateBy { it.packageName }
@@ -128,11 +145,9 @@ class LauncherModel private constructor(private val context: Context) {
         fun AppFolder.toItem() = LauncherItem.Folder(this, packageNames.mapNotNull { appsByPackage[it] })
         val foldersById = folders.associateBy { it.id }
         favoriteItems = favorites.mapNotNull { entry ->
-            if (entry.startsWith(LauncherItem.FOLDER_PREFIX)) {
-                foldersById[entry.removePrefix(LauncherItem.FOLDER_PREFIX)]?.toItem()
-            } else {
-                appsByPackage[entry]?.let { LauncherItem.App(it) }
-            }
+            val folderId = entry.toIntOrNull()
+            if (folderId != null) foldersById[folderId]?.toItem()
+            else appsByPackage[entry]?.let { LauncherItem.App(it) }
         }
         val appItems = allApps.filter { it.packageName !in hidden }.map { LauncherItem.App(it) }
         alphabeticalItems = (appItems + folders.map { it.toItem() }).sortedBy { it.label.lowercase() }
@@ -163,7 +178,7 @@ class LauncherModel private constructor(private val context: Context) {
                 val installedPackages = installed.map { it.packageName }.toSet()
                 batch {
                     repository.setFavorites(repository.favorites().filter {
-                        it in installedPackages || it.startsWith(LauncherItem.FOLDER_PREFIX)
+                        it in installedPackages || it.toIntOrNull() != null
                     })
                     repository.setHidden(repository.hidden() intersect installedPackages)
                     repository.retainCustomNames(installedPackages)
@@ -175,7 +190,7 @@ class LauncherModel private constructor(private val context: Context) {
         }
     }
 
-    /** Adds or removes a favorite entry (package name or folder key). */
+    /** Adds or removes a favorite entry (package name or folder id). */
     fun toggleFavorite(entry: String) {
         val favorites = repository.favorites()
         repository.setFavorites(if (entry in favorites) favorites - entry else favorites + entry)
@@ -190,12 +205,12 @@ class LauncherModel private constructor(private val context: Context) {
 
     /** Creates a new folder, optionally moving [packageName] into it. */
     fun createFolder(name: String, packageName: String?, hideFromList: Boolean) = batch {
+        val list = repository.folders()
         val folder = AppFolder(
-            id = UUID.randomUUID().toString(),
-            name = name.trim().take(MAX_NAME_LENGTH),
+            id = (list.maxOfOrNull { it.id } ?: 0) + 1,
+            label = name.trim().take(MAX_NAME_LENGTH),
             packageNames = listOfNotNull(packageName)
         )
-        val list = repository.folders()
         val withoutApp = if (packageName == null) list
         else list.map { it.copy(packageNames = it.packageNames - packageName) }
         repository.setFolders(withoutApp + folder)
@@ -203,7 +218,7 @@ class LauncherModel private constructor(private val context: Context) {
     }
 
     /** Moves an app into a folder (an app can only be in one folder at a time). */
-    fun addToFolder(folderId: String, packageName: String, hideFromList: Boolean) = batch {
+    fun addToFolder(folderId: Int, packageName: String, hideFromList: Boolean) = batch {
         repository.setFolders(repository.folders().map { folder ->
             val others = folder.packageNames - packageName
             folder.copy(packageNames = if (folder.id == folderId) others + packageName else others)
@@ -216,18 +231,25 @@ class LauncherModel private constructor(private val context: Context) {
         repository.setFolders(repository.folders().map { it.copy(packageNames = it.packageNames - packageName) })
     }
 
-    fun renameFolder(folderId: String, name: String) {
+    fun renameFolder(folderId: Int, name: String) {
         repository.setFolders(repository.folders().map {
-            if (it.id == folderId) it.copy(name = name.trim().take(MAX_NAME_LENGTH)) else it
+            if (it.id == folderId) it.copy(label = name.trim().take(MAX_NAME_LENGTH)) else it
         })
     }
 
-    fun deleteFolder(folderId: String) = repository.deleteFolder(folderId)
+    fun deleteFolder(folderId: Int) = repository.deleteFolder(folderId)
 
-    fun setHomePosition(anchor: Float, sideInset: Float) = batch {
+    fun setHomePosition(anchor: Int, sideInset: Int) = batch {
         repository.setHomeAnchor(anchor)
         repository.setHomeSideInset(sideInset)
     }
+
+    /** Whether the media controls should still be offered on first open (asked only once). */
+    fun shouldOfferMedia() = !repository.mediaPromptShown() && !showHomeMedia
+
+    fun mediaOffered() = repository.setMediaPromptShown()
+
+    fun setShowHomeMedia(show: Boolean) = repository.setShowHomeMedia(show)
 
     fun setHomeOptions(showLabels: Boolean, showIndex: Boolean, showClock: Boolean, showMedia: Boolean) = batch {
         repository.setShowFavoriteLabels(showLabels)
@@ -238,7 +260,7 @@ class LauncherModel private constructor(private val context: Context) {
 
     fun setLook(style: ListStyle, theme: ThemeSettings) = batch {
         repository.setListStyle(style)
-        repository.setTheme(theme)
+        repository.setTheme(theme, wallpaperColor)
     }
 
     fun saveColor(hex: String) {

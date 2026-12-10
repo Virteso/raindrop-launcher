@@ -1,4 +1,4 @@
-// values(), not entries: entries pulls in Kotlin's EnumEntries list classes (size)
+// (size) values(), not entries: entries pulls in Kotlin's EnumEntries list classes
 @file:Suppress("EnumValuesSoftDeprecate")
 
 package com.infesto.raindrop.data
@@ -8,12 +8,10 @@ import android.content.SharedPreferences
 import android.text.TextUtils
 import com.infesto.raindrop.data.models.AppFolder
 import com.infesto.raindrop.data.models.DateStyle
-import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.FontChoice
 import com.infesto.raindrop.data.models.IconShape
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.SystemBarIcons
-import com.infesto.raindrop.data.models.ThemeColor
 import com.infesto.raindrop.data.models.ThemeSettings
 
 /**
@@ -24,30 +22,34 @@ import com.infesto.raindrop.data.models.ThemeSettings
  */
 class SettingsRepository(context: Context, private val onChange: () -> Unit) {
     companion object {
-        const val DEFAULT_HOME_ANCHOR = 0.25f
+        /** Unset: the favorites start a quarter of the screen height down. */
+        const val DEFAULT_HOME_ANCHOR = -1
 
-        /** Package names and "folder:<id>" entries, in display order. */
+        /** Package names and folder ids (package names are never numbers), in display order. */
         private const val FAVORITES = "favorites_list"
         private const val HIDDEN = "hidden"
-        /** Fraction of the screen height (from the top) where favorites start. */
-        private const val HOME_ANCHOR = "home_anchor"
-        /** Extra distance (dp) of the favorites and app list from the screen side. */
-        private const val HOME_SIDE_INSET = "home_side_inset"
+        /** Where favorites start, in px from the top of the screen. */
+        private const val HOME_ANCHOR = "home_anchor_px"
+        /** Extra distance of the favorites and app list from the screen side, in px. */
+        private const val HOME_SIDE_INSET = "home_side_inset_px"
         private const val SHOW_FAVORITE_LABELS = "home_show_labels"
         /** Whether the alphabet is drawn on the home screen (it stays usable when hidden). */
         private const val SHOW_HOME_INDEX = "home_show_index"
         private const val SHOW_HOME_CLOCK = "home_show_clock"
         private const val SHOW_HOME_MEDIA = "home_show_media"
+        /** Whether the first-open notification access (media controls) prompt was shown. */
+        private const val MEDIA_PROMPT_SHOWN = "media_prompt_shown"
 
         // Each folder is stored as plain keys: its id in FOLDER_IDS, plus a name key and an app list
         private const val FOLDER_IDS = "folder_ids"
-        private fun folderNameKey(id: String) = "folder_name_$id"
-        private fun folderAppsKey(id: String) = "folder_apps_$id"
+        private fun folderNameKey(id: Int) = "folder_name_$id"
+        private fun folderAppsKey(id: Int) = "folder_apps_$id"
 
         // List style. Fonts are FontChoice ids: a built-in font name or "file:<name>"
         private const val LIST_FONT = "list_font" // app names
         private const val INDEX_FONT = "index_font"
         private const val ICON_SHAPE = "icon_shape"
+        private const val ICON_ROUNDNESS = "icon_roundness"
         private const val MIRRORED = "list_mirrored"
         private const val APP_SCALE = "app_scale"
         private const val INDEX_SCALE = "index_scale"
@@ -77,12 +79,13 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
     fun favorites(): List<String> = prefs.list(FAVORITES)
     fun hidden(): Set<String> = prefs.set(HIDDEN)
     fun folders(): List<AppFolder> = readFolders()
-    fun homeAnchor(): Float = prefs.getFloat(HOME_ANCHOR, DEFAULT_HOME_ANCHOR)
-    fun homeSideInset(): Float = prefs.getFloat(HOME_SIDE_INSET, 0f)
+    fun homeAnchor(): Int = prefs.getInt(HOME_ANCHOR, DEFAULT_HOME_ANCHOR)
+    fun homeSideInset(): Int = prefs.getInt(HOME_SIDE_INSET, 0)
     fun showFavoriteLabels(): Boolean = prefs.getBoolean(SHOW_FAVORITE_LABELS, true)
     fun showHomeIndex(): Boolean = prefs.getBoolean(SHOW_HOME_INDEX, true)
     fun showHomeClock(): Boolean = prefs.getBoolean(SHOW_HOME_CLOCK, false)
     fun showHomeMedia(): Boolean = prefs.getBoolean(SHOW_HOME_MEDIA, false)
+    fun mediaPromptShown(): Boolean = prefs.getBoolean(MEDIA_PROMPT_SHOWN, false)
     fun listStyle(): ListStyle {
         val p = prefs
         val appFont = p.getString(LIST_FONT, null)
@@ -94,6 +97,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
             appScale = p.getFloat(APP_SCALE, 1f),
             indexScale = p.getFloat(INDEX_SCALE, 1f),
             iconShape = IconShape.values().firstOrNull { it.name == p.getString(ICON_SHAPE, null) } ?: IconShape.SYSTEM,
+            iconRoundness = p.getFloat(ICON_ROUNDNESS, ListStyle.DEFAULT_ICON_ROUNDNESS),
             mirrored = p.getBoolean(MIRRORED, false),
             clockFont = FontChoice.fromId(clockFont),
             clockScale = p.getFloat(CLOCK_SCALE, 1f),
@@ -104,16 +108,18 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
             dateScale = p.getFloat(DATE_SCALE, 1f)
         )
     }
-    fun theme(): ThemeSettings {
+    /** The color is [wallpaperHsl] (if known) until one is chosen (see setTheme). */
+    fun theme(wallpaperHsl: FloatArray?): ThemeSettings {
         val p = prefs
         val defaults = ThemeSettings()
+        val chosen = p.contains(THEME_HUE) && p.getString(THEME_COLOR, "CUSTOM") == "CUSTOM"
+        val wallpaper = if (chosen) null else wallpaperHsl
         return ThemeSettings(
-            color = ThemeColor.values().firstOrNull { it.name == p.getString(THEME_COLOR, null) } ?: defaults.color,
             systemBarIcons = SystemBarIcons.values().firstOrNull { it.name == p.getString(SYSTEM_BAR_STYLE, null) }
                 ?: defaults.systemBarIcons,
-            hue = p.getFloat(THEME_HUE, defaults.hue),
-            saturation = p.getFloat(THEME_SATURATION, defaults.saturation),
-            lightness = p.getFloat(THEME_LIGHTNESS, defaults.lightness),
+            hue = wallpaper?.get(0) ?: p.getFloat(THEME_HUE, defaults.hue),
+            saturation = wallpaper?.get(1) ?: p.getFloat(THEME_SATURATION, defaults.saturation),
+            lightness = wallpaper?.get(2) ?: p.getFloat(THEME_LIGHTNESS, defaults.lightness),
             listBackground = p.getFloat(LIST_BACKGROUND, defaults.listBackground)
         )
     }
@@ -124,12 +130,13 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
             .filter { it.key.startsWith(APP_NAME_PREFIX) }
             .associate { it.key.removePrefix(APP_NAME_PREFIX) to it.value as String }
 
-    fun setHomeAnchor(fraction: Float) = edit { putFloat(HOME_ANCHOR, fraction) }
-    fun setHomeSideInset(dp: Float) = edit { putFloat(HOME_SIDE_INSET, dp) }
+    fun setHomeAnchor(px: Int) = edit { putInt(HOME_ANCHOR, px) }
+    fun setHomeSideInset(px: Int) = edit { putInt(HOME_SIDE_INSET, px) }
     fun setShowFavoriteLabels(show: Boolean) = edit { putBoolean(SHOW_FAVORITE_LABELS, show) }
     fun setShowHomeIndex(show: Boolean) = edit { putBoolean(SHOW_HOME_INDEX, show) }
     fun setShowHomeClock(show: Boolean) = edit { putBoolean(SHOW_HOME_CLOCK, show) }
     fun setShowHomeMedia(show: Boolean) = edit { putBoolean(SHOW_HOME_MEDIA, show) }
+    fun setMediaPromptShown() = edit { putBoolean(MEDIA_PROMPT_SHOWN, true) }
 
     fun setListStyle(style: ListStyle) = edit {
         putString(LIST_FONT, style.appFont.id)
@@ -137,6 +144,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
         putFloat(APP_SCALE, style.appScale)
         putFloat(INDEX_SCALE, style.indexScale)
         putString(ICON_SHAPE, style.iconShape.name)
+        putFloat(ICON_ROUNDNESS, style.iconRoundness)
         putBoolean(MIRRORED, style.mirrored)
         putString(CLOCK_FONT, style.clockFont.id)
         putFloat(CLOCK_SCALE, style.clockScale)
@@ -146,12 +154,20 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
         putFloat(DATE_SCALE, style.dateScale)
     }
 
-    fun setTheme(theme: ThemeSettings) = edit {
-        putString(THEME_COLOR, theme.color.name)
+    fun setTheme(theme: ThemeSettings, wallpaper: FloatArray?) = edit {
+        remove(THEME_COLOR)
         putString(SYSTEM_BAR_STYLE, theme.systemBarIcons.name)
-        putFloat(THEME_HUE, theme.hue)
-        putFloat(THEME_SATURATION, theme.saturation)
-        putFloat(THEME_LIGHTNESS, theme.lightness)
+        // Only a color other than the wallpaper's counts as chosen: otherwise saving any style
+        // setting would stop the theme following the wallpaper
+        if (wallpaper != null && theme.hue == wallpaper[0] && theme.saturation == wallpaper[1] && theme.lightness == wallpaper[2]) {
+            remove(THEME_HUE)
+            remove(THEME_SATURATION)
+            remove(THEME_LIGHTNESS)
+        } else {
+            putFloat(THEME_HUE, theme.hue)
+            putFloat(THEME_SATURATION, theme.saturation)
+            putFloat(THEME_LIGHTNESS, theme.lightness)
+        }
         putFloat(LIST_BACKGROUND, theme.listBackground)
     }
 
@@ -184,12 +200,12 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
     fun setFolders(folders: List<AppFolder>) = edit { writeFolders(folders) }
 
     /** Deletes a folder, removes it from favorites and unhides its apps so they return to the main list. */
-    fun deleteFolder(folderId: String) = edit {
+    fun deleteFolder(folderId: Int) = edit {
         val folders = readFolders()
         val apps = folders.firstOrNull { it.id == folderId }?.packageNames.orEmpty()
         writeFolders(folders.filterNot { it.id == folderId })
         putStringSet(HIDDEN, prefs.set(HIDDEN) - apps.toSet())
-        putList(FAVORITES, prefs.list(FAVORITES) - LauncherItem.favoriteKey(folderId))
+        putList(FAVORITES, prefs.list(FAVORITES) - folderId.toString())
     }
 
     private inline fun edit(block: SharedPreferences.Editor.() -> Unit) {
@@ -209,19 +225,20 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
         putString(key, list.joinToString(","))
 
     private fun readFolders(): List<AppFolder> =
-        prefs.set(FOLDER_IDS).map { id ->
+        prefs.set(FOLDER_IDS).map { it.toInt() }.map { id ->
             AppFolder(id, prefs.getString(folderNameKey(id), null).orEmpty(), prefs.list(folderAppsKey(id)))
         }
 
     private fun SharedPreferences.Editor.writeFolders(folders: List<AppFolder>) {
-        val newIds = folders.map { it.id }.toSet()
+        val newIds = folders.map { it.id.toString() }.toSet()
         // Drop the keys of deleted folders
-        (prefs.set(FOLDER_IDS) - newIds).forEach { id ->
+        (prefs.set(FOLDER_IDS) - newIds).forEach { stale ->
+            val id = stale.toInt()
             remove(folderNameKey(id))
             remove(folderAppsKey(id))
         }
         folders.forEach { folder ->
-            putString(folderNameKey(folder.id), folder.name)
+            putString(folderNameKey(folder.id), folder.label)
             putList(folderAppsKey(folder.id), folder.packageNames)
         }
         putStringSet(FOLDER_IDS, newIds)

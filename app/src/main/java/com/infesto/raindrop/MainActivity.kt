@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -31,7 +32,6 @@ import com.infesto.raindrop.data.models.SystemBarIcons
 import com.infesto.raindrop.data.models.ThemeSettings
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.ui.AppListView
-import com.infesto.raindrop.ui.AppMenuActions
 import com.infesto.raindrop.ui.Colors
 import com.infesto.raindrop.ui.FAVORITES_MARK
 import com.infesto.raindrop.ui.HomeConfig
@@ -46,43 +46,45 @@ import com.infesto.raindrop.ui.SETTINGS_MARK
 import com.infesto.raindrop.ui.SIDE_INDEX_WIDTH
 import com.infesto.raindrop.ui.Screen
 import com.infesto.raindrop.ui.SettingsScreen
+import com.infesto.raindrop.ui.SheetAction
 import com.infesto.raindrop.ui.SideIndexView
 import com.infesto.raindrop.ui.Ui
+import com.infesto.raindrop.ui.actionSheet
 import com.infesto.raindrop.ui.afterTextChanged
-import com.infesto.raindrop.ui.appMenu
 import com.infesto.raindrop.ui.circleRipple
 import com.infesto.raindrop.ui.colorsFor
 import com.infesto.raindrop.ui.defaultLauncherDialog
 import com.infesto.raindrop.ui.dp
 import com.infesto.raindrop.ui.dpf
+import com.infesto.raindrop.ui.favoriteAction
 import com.infesto.raindrop.ui.folderDialog
-import com.infesto.raindrop.ui.folderMenu
 import com.infesto.raindrop.ui.folderPicker
 import com.infesto.raindrop.ui.homeMenu
 import com.infesto.raindrop.ui.layoutDirection
 import com.infesto.raindrop.ui.listStartPadding
+import com.infesto.raindrop.ui.mediaAccessDialog
 import com.infesto.raindrop.ui.nameDialog
 import com.infesto.raindrop.ui.roundRect
 import com.infesto.raindrop.ui.setCursorColor
 import com.infesto.raindrop.ui.withAlpha
+import com.infesto.raindrop.util.hasMediaAccess
 import com.infesto.raindrop.util.isDefaultLauncher
 import com.infesto.raindrop.util.launchApp
 import com.infesto.raindrop.util.openAppSettings
 import com.infesto.raindrop.util.openHomeSettings
+import com.infesto.raindrop.util.openMediaAccessSettings
 import com.infesto.raindrop.util.uninstallApp
 import kotlin.math.roundToInt
 
-/** Range the favorites start position can be set to (fraction of screen height from the top). */
-private const val HOME_ANCHOR_MIN = 0.05f
-private const val HOME_ANCHOR_MAX = 0.75f
+/** Range the favorites start position can be set to (percent of the screen height from the top). */
+private const val HOME_ANCHOR_MIN = 5
+private const val HOME_ANCHOR_MAX = 75
 
-/** Maximum extra distance (dp) of the favorites and app list from the screen side. */
-private const val HOME_SIDE_INSET_MAX = 96f
+/** Maximum extra distance of the favorites and app list from the screen side (percent of the screen width). */
+private const val HOME_SIDE_INSET_MAX = 25
 
-/** Favorites position: [anchor] is a fraction of the screen height, [sideInset] is in dp. */
-private class HomePosition(val anchor: Float, val sideInset: Float) {
-    fun sameAs(other: HomePosition) = anchor == other.anchor && sideInset == other.sideInset
-}
+/** Favorites position in px: [anchorY] from the top, [sideInset] from the side. */
+private data class HomePosition(val anchorY: Int, val sideInset: Int)
 
 /**
  * The launcher: favorites (home), the A-Z list and search, switched by the side index and the home
@@ -114,7 +116,7 @@ class MainActivity : Activity() {
     private var backCallback: Any? = null
     private var fontPicked: ((Uri) -> Unit)? = null
     /** Refreshes the open folder dialog, if any. */
-    private var openFolder: Pair<String, (LauncherItem.Folder?) -> Unit>? = null
+    private var openFolder: Pair<Int, (LauncherItem.Folder?) -> Unit>? = null
 
     private lateinit var root: FrameLayout
     private lateinit var launcher: FrameLayout
@@ -144,12 +146,14 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         setUpWindow()
         model = LauncherModel.get(this)
         updateLook()
         buildViews()
         setContentView(root)
         model.addListener(modelListener)
+        Popups.onChange = { updateBack() }
         onModelChanged()
         updateViews(instant = true)
 
@@ -159,6 +163,15 @@ class MainActivity : Activity() {
             addAction(Intent.ACTION_PACKAGE_REPLACED)
             addDataScheme("package")
         })
+        if (model.shouldOfferMedia()) {
+            model.mediaOffered()
+            ui().mediaAccessDialog {
+                model.setShowHomeMedia(true)
+                // Opened from here too (not just the home settings): the controls stay empty without access
+                if (!hasMediaAccess(this)) openMediaAccessSettings(this)
+            }
+        }
+        // Opened last, so it's on top: setting the default home app comes first
         if (!isDefaultLauncher(this)) ui().defaultLauncherDialog { openHomeSettings(this) }
     }
 
@@ -211,7 +224,9 @@ class MainActivity : Activity() {
         }
 
         searchList = AppListView(this, withHeaders = false).apply { this.callbacks = callbacks }
-        allApps = AppListView(this, withHeaders = true).apply { this.callbacks = callbacks }
+        allApps = AppListView(this, withHeaders = true).apply {
+            this.callbacks = callbacks
+        }
         home = HomeView(this, interactive = true).apply {
             this.callbacks = callbacks
             onBackgroundLongPress = { if (draft == null) showHomeMenu() }
@@ -253,9 +268,9 @@ class MainActivity : Activity() {
             }
             insets
         }
-        // The anchor is a fraction of the screen height
-        root.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (bottom - top != oldBottom - oldTop) root.post { layoutViews() }
+        // The default anchor and the list paddings depend on the screen size
+        root.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (bottom - top != oldBottom - oldTop || right - left != oldRight - oldLeft) root.post { layoutViews() }
         }
     }
 
@@ -297,7 +312,7 @@ class MainActivity : Activity() {
         val anchorY = anchorY()
         val listTop = insetTop + dp(16)
         allApps.setPaddingRelative(
-            listStartPadding(this, currentPosition().sideInset), listTop, dp(SIDE_INDEX_WIDTH), insetBottom + dp(16)
+            listStartPadding(this, sideInsetPx()), listTop, dp(SIDE_INDEX_WIDTH), insetBottom + dp(16)
         )
         // Space above the first letter so that, unscrolled, its first app sits at the anchor too
         // (the same place scrubbing puts every letter's first app)
@@ -313,17 +328,19 @@ class MainActivity : Activity() {
         bindHome()
     }
 
-    private fun savedPosition() = HomePosition(model.homeAnchor, model.homeSideInset)
+    private fun savedPosition() = HomePosition(model.homeAnchorY(root.height), model.homeSideInset)
 
     private fun currentPosition() = draft ?: savedPosition()
 
     /** Where the favorites start (px from the top); scrubbing puts each letter's first app here too. */
-    private fun anchorY() = (root.height * currentPosition().anchor).roundToInt()
+    private fun anchorY() = currentPosition().anchorY
+
+    private fun sideInsetPx() = currentPosition().sideInset
 
     private fun bindHome() {
         val position = currentPosition()
         home.bind(HomeConfig(
-            model.favoriteItems, look, position.anchor, position.sideInset, model.showFavoriteLabels,
+            model.favoriteItems, look, position.anchorY, position.sideInset, model.showFavoriteLabels,
             model.showHomeClock, model.showHomeMedia, insetTop, insetBottom
         ))
     }
@@ -332,7 +349,7 @@ class MainActivity : Activity() {
         if (::look.isInitialized && lookStyle == model.listStyle && lookTheme == model.theme) return
         lookStyle = model.listStyle
         lookTheme = model.theme
-        colors = colorsFor(this, model.theme)
+        colors = colorsFor(model.theme)
         look = Look(this, model.listStyle, colors)
     }
 
@@ -486,18 +503,19 @@ class MainActivity : Activity() {
                 onMoveBy = { dx, dy ->
                     val current = draft ?: return@PositionEdit
                     // The side inset grows away from the start edge, which is the right edge when mirrored
-                    val sideDelta = (if (look.style.mirrored) -dx else dx) / resources.displayMetrics.density
+                    val sideDelta = if (look.style.mirrored) -dx else dx
+                    val h = root.height
                     setDraft(HomePosition(
-                        anchor = (current.anchor + dy / root.height.coerceAtLeast(1)).coerceIn(HOME_ANCHOR_MIN, HOME_ANCHOR_MAX),
-                        sideInset = (current.sideInset + sideDelta).coerceIn(0f, HOME_SIDE_INSET_MAX)
+                        anchorY = (current.anchorY + dy).coerceIn(h * HOME_ANCHOR_MIN / 100, h * HOME_ANCHOR_MAX / 100),
+                        sideInset = (current.sideInset + sideDelta).coerceIn(0, root.width * HOME_SIDE_INSET_MAX / 100)
                     ))
                 },
                 onAccept = {
-                    model.setHomePosition(position.anchor, position.sideInset)
+                    model.setHomePosition(position.anchorY, position.sideInset)
                     setDraft(null)
                 },
                 // The draft starts at the saved position, so moved == differs from it
-                onReset = if (!position.sameAs(saved)) ({ setDraft(saved) }) else null
+                onReset = if (position != saved) ({ setDraft(saved) }) else null
             ))
             layoutViews()
         }
@@ -519,35 +537,39 @@ class MainActivity : Activity() {
         onLauncherSettings = { openSettings(SettingsScreen(this)) }
     )
 
+    /** Stateful icons show the current state (filled star = favorite, crossed-out eye = hidden). */
     private fun showAppMenu(app: AppInfo) {
-        val folder = model.folders.firstOrNull { app.packageName in it.packageNames }
+        val pkg = app.packageName
+        val folder = model.folders.firstOrNull { pkg in it.packageNames }
+        val hidden = pkg in model.hidden
         val ui = ui()
-        ui.appMenu(app, app.packageName in model.favorites, app.packageName in model.hidden, folder?.name, AppMenuActions(
-            onSettings = { openAppSettings(this, app.packageName) },
-            onUninstall = { uninstallApp(this, app.packageName) },
-            onToggleFavorite = { model.toggleFavorite(app.packageName) },
-            onToggleHidden = { model.toggleHidden(app.packageName) },
-            onAddToFolder = {
-                ui.folderPicker(
-                    app, model.folders, model.allApps.associateBy { it.packageName }, app.packageName in model.hidden,
-                    look.style.iconShape,
-                    onFolderSelected = { id, hide -> model.addToFolder(id, app.packageName, hide) },
-                    onNewFolder = { hide ->
-                        ui.nameDialog("New folder", "", "Create", { model.createFolder(it, app.packageName, hide) })
-                    }
-                )
-            },
-            onRemoveFromFolder = { model.removeFromFolder(app.packageName) },
-            onRename = {
+        ui.actionSheet(app.label, listOf(
+            SheetAction(R.drawable.ic_delete, "Uninstall") { uninstallApp(this, pkg) },
+            SheetAction(R.drawable.ic_edit, "Rename") {
                 ui.nameDialog(
-                    "Rename app", app.label, "Rename", { model.renameApp(app.packageName, it) },
+                    "Rename app", app.label, "Rename", { model.renameApp(pkg, it) },
                     // Clearing the field restores the app's own name, shown as the hint
-                    placeholder = model.originalLabel(app.packageName) ?: app.label,
+                    placeholder = model.originalLabel(pkg) ?: app.label,
                     allowBlank = true
                 )
             },
-            onLauncherSettings = { openSettings(SettingsScreen(this)) }
-        ))
+            if (folder != null) {
+                SheetAction(0, "Remove from \"${folder.label}\"", R.drawable.ic_clear) { model.removeFromFolder(pkg) }
+            } else {
+                SheetAction(0, "Add to folder", R.drawable.ic_add) {
+                    ui.folderPicker(
+                        app, model.folders, model.allApps.associateBy { it.packageName }, hidden, look.style,
+                        onFolderSelected = { id, hide -> model.addToFolder(id, pkg, hide) },
+                        onNewFolder = { hide -> ui.nameDialog("New folder", "", "Create", { model.createFolder(it, pkg, hide) }) }
+                    )
+                }
+            },
+            SheetAction(
+                if (hidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility, if (hidden) "Unhide app" else "Hide app"
+            ) { model.toggleHidden(pkg) },
+            favoriteAction(pkg in model.favorites) { model.toggleFavorite(pkg) },
+            SheetAction(R.drawable.ic_info, "App info") { openAppSettings(this, pkg) }
+        )) { openSettings(SettingsScreen(this)) }
     }
 
     private fun showFolder(folder: LauncherItem.Folder) {
@@ -557,15 +579,14 @@ class MainActivity : Activity() {
 
     private fun showFolderMenu(folder: LauncherItem.Folder) {
         val ui = ui()
-        ui.folderMenu(
-            folder, folder.key in model.favorites,
-            onRename = {
-                ui.nameDialog("Rename folder", folder.label, "Rename", { model.renameFolder(folder.folder.id, it) })
+        val id = folder.folder.id
+        ui.actionSheet(folder.label, listOf(
+            SheetAction(R.drawable.ic_delete, "Delete folder") { model.deleteFolder(id) },
+            SheetAction(R.drawable.ic_edit, "Rename folder") {
+                ui.nameDialog("Rename folder", folder.label, "Rename", { model.renameFolder(id, it) })
             },
-            onToggleFavorite = { model.toggleFavorite(folder.key) },
-            onDelete = { model.deleteFolder(folder.folder.id) },
-            onLauncherSettings = { openSettings(SettingsScreen(this)) }
-        )
+            favoriteAction(id.toString() in model.favorites) { model.toggleFavorite(id.toString()) }
+        )) { openSettings(SettingsScreen(this)) }
     }
 
     // --- Settings screens ---
@@ -635,10 +656,11 @@ class MainActivity : Activity() {
 
     // --- Back and home ---
 
-    private fun canGoBack() = screens.isNotEmpty() || state != LauncherState.MAIN || draft != null
+    private fun canGoBack() = Popups.isOpen || screens.isNotEmpty() || state != LauncherState.MAIN || draft != null
 
     private fun goBack() {
         when {
+            Popups.isOpen -> Popups.dismissTop()
             screens.isNotEmpty() -> pop()
             draft != null -> setDraft(null)
             else -> setState(LauncherState.MAIN)
@@ -701,6 +723,7 @@ class MainActivity : Activity() {
         model.removeListener(modelListener)
         unregisterReceiver(packageReceiver)
         Popups.dismissAll()
+        Popups.onChange = {}
     }
 
     private companion object {

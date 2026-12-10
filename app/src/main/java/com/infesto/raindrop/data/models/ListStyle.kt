@@ -1,4 +1,4 @@
-// values(), not entries: entries pulls in Kotlin's EnumEntries list classes (size)
+// (size) values(), not entries: entries pulls in Kotlin's EnumEntries list classes
 @file:Suppress("EnumValuesSoftDeprecate")
 
 package com.infesto.raindrop.data.models
@@ -16,7 +16,7 @@ enum class ListFont(val label: String) {
 /** Font for the app list and alphabet: a built-in one or a font file the user added. */
 sealed interface FontChoice {
     data class BuiltIn(val font: ListFont) : FontChoice
-    /** A file in the app's private fonts folder. */
+    /** A file in the app's private fonts' folder. */
     data class File(val fileName: String) : FontChoice
 
     /** Stored form: the built-in font's name, or "file:<file name>". */
@@ -51,7 +51,7 @@ enum class DateStyle(val pattern: String, val localized: Boolean) {
     ISO("yyyy-MM-dd", false)
 }
 
-/** Shape app icons are cut to. Only applies to adaptive icons; legacy icons are shown as they are. */
+/** Shape app icons are cut to (all icons are adaptive: non-adaptive ones are made so when loaded). */
 enum class IconShape(val label: String) {
     SYSTEM("System"),
     SQUIRCLE("Squircle"),
@@ -69,6 +69,8 @@ data class ListStyle(
     /** Multiplier for the alphabet index letters. */
     val indexScale: Float = 1f,
     val iconShape: IconShape = IconShape.SYSTEM,
+    /** How round [iconShape] is, from a square (0) to a circle (1). Not used by [IconShape.SYSTEM]. */
+    val iconRoundness: Float = DEFAULT_ICON_ROUNDNESS,
     /** Alphabet on the left and app icons on the right. */
     val mirrored: Boolean = false,
     /** The home screen clock. */
@@ -82,20 +84,12 @@ data class ListStyle(
     val dateScale: Float = 1f
 ) {
     companion object {
-        // Ranges as plain min/max floats: no range objects
         const val SCALE_MIN = 0.75f
         const val SCALE_MAX = 1.5f
         const val CLOCK_SCALE_MIN = 0.5f
         const val CLOCK_SCALE_MAX = 2f
+        const val DEFAULT_ICON_ROUNDNESS = 0.45f
     }
-}
-
-enum class ThemeColor(val label: String) {
-    DEFAULT("Default"),
-    /** Material You colors from the wallpaper (Android 12+). */
-    WALLPAPER("Wallpaper"),
-    /** Generated from the HSL color in [ThemeSettings]. */
-    CUSTOM("Custom")
 }
 
 /** Style of the status and navigation bars, named like themes: a light bar has dark icons. */
@@ -106,13 +100,13 @@ enum class SystemBarIcons(val label: String) {
     DARK("Dark (light icons)")
 }
 
-/** Colors of the (always dark) theme. */
+/** Colors of the (always dark) theme, all derived from one color. */
 data class ThemeSettings(
-    val color: ThemeColor = ThemeColor.DEFAULT,
     // Dark (light icons) by default: matches the dark launcher, as before this setting existed
     val systemBarIcons: SystemBarIcons = SystemBarIcons.DARK,
-    // The custom color as HSL (kept when another color is chosen). Stored as HSL rather than RGB
-    // so the sliders don't drift (e.g. hue isn't lost when saturation is 0).
+    // The theme color as HSL, until chosen the wallpaper's (see SettingsRepository.theme). Stored as
+    // HSL rather than RGB so the sliders don't drift (e.g. hue isn't lost when saturation is 0).
+    // These defaults are only used before Android 12, without wallpaper colors.
     /** 0-360 */
     val hue: Float = 210f,
     /** 0-1 */

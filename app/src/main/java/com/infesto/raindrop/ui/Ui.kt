@@ -1,7 +1,7 @@
 package com.infesto.raindrop.ui
 
 import android.annotation.SuppressLint
-import android.app.Dialog
+import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -18,12 +18,15 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.WindowInsets
+import android.view.inputmethod.InputMethodManager
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.CheckBox
-import android.widget.CompoundButton
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -97,17 +100,58 @@ fun EditText.setCursorColor(color: Int) {
     }
 }
 
-/** Open dialogs, so they can all be closed (e.g. when the home button is pressed). */
-object Popups {
-    private val open = ArrayList<Dialog>()
+/**
+ * A sheet or dialog drawn over the launcher in the activity's own window. Unlike a Dialog this
+ * creates no window, so it opens without a slow first frame, and it slides/fades in on the render
+ * thread without relayouts.
+ */
+class Popup(
+    private val holder: View,
+    private val scrim: View,
+    private val content: View,
+    private val bottom: Boolean,
+    private val onDismiss: () -> Unit
+) {
+    var isShowing = true
+        private set
 
-    fun track(dialog: Dialog, onDismiss: () -> Unit = {}) {
-        open += dialog
-        dialog.setOnDismissListener {
-            open -= dialog
-            onDismiss()
-        }
+    fun dismiss() {
+        if (!isShowing) return
+        isShowing = false
+        Popups.closed(this)
+        content.context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(holder.windowToken, 0)
+        holder.isEnabled = false
+        scrim.animate().alpha(0f).setDuration(EXIT_MS)
+        val out = content.animate().setDuration(EXIT_MS)
+        if (bottom) out.translationY(content.height.toFloat()) else out.alpha(0f)
+        out.withEndAction { (holder.parent as? ViewGroup)?.removeView(holder) }
+        onDismiss()
     }
+
+    private companion object {
+        const val EXIT_MS = 150L
+    }
+}
+
+/** Open popups, so back closes the top one and they can all be closed (e.g. on the home button). */
+object Popups {
+    private val open = ArrayList<Popup>()
+    /** Called when a popup opens or closes. */
+    var onChange: () -> Unit = {}
+
+    val isOpen get() = open.isNotEmpty()
+
+    fun opened(popup: Popup) {
+        open += popup
+        onChange()
+    }
+
+    fun closed(popup: Popup) {
+        open -= popup
+        onChange()
+    }
+
+    fun dismissTop() = open.lastOrNull()?.dismiss()
 
     fun dismissAll() = open.toList().forEach { it.dismiss() }
 }
@@ -224,12 +268,6 @@ class Ui(val context: Context, val colors: Colors) {
         clickable(onClick)
     }
 
-    /** Row with a checkbox; [box] is toggled by the caller. */
-    fun checkRow(label: String, icon: View, box: CompoundButton): LinearLayout =
-        horizontal(icon, space(16), text(label, singleLine = true).weighted(), box).apply {
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-        }
-
     /**
      * A slider from [min] to [maxValue]. With [steps] > 0 it snaps to that many values between the ends.
      * [onChange] follows the drag; [onDone] is called when it's let go.
@@ -302,7 +340,7 @@ class Ui(val context: Context, val colors: Colors) {
         }
 
     /** Bottom sheet with a drag handle look; dismissed by tapping outside or back. */
-    fun sheet(content: View): Dialog {
+    fun sheet(content: View): Popup {
         val handle = View(context).apply {
             background = roundRect(withAlpha(colors.onSurfaceVariant, 0.4f), dpf(2f))
             layoutParams = lp(dp(32), dp(4)).apply {
@@ -312,14 +350,14 @@ class Ui(val context: Context, val colors: Colors) {
         }
         val root = vertical(handle, content).apply { setPadding(0, 0, 0, dp(32)) }
         val radius = dpf(28f)
-        return showDialog(root, GradientDrawable().apply {
+        return showPopup(root, GradientDrawable().apply {
             setColor(this@Ui.colors.surfaceContainerLow)
             cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
         }, bottom = true)
     }
 
     /** Centered dialog with an optional title and buttons at the end. */
-    fun dialog(title: String?, body: View?, vararg buttons: View, onDismiss: () -> Unit = {}): Dialog {
+    fun dialog(title: String?, body: View?, vararg buttons: View, onDismiss: () -> Unit = {}): Popup {
         val root = vertical().apply { setPadding(0, dp(24), 0, dp(16)) }
         if (title != null) {
             root.addView(text(title, 22f, colors.onBackground, singleLine = true).apply {
@@ -333,26 +371,72 @@ class Ui(val context: Context, val colors: Colors) {
                 setPadding(dp(16), dp(16), dp(16), 0)
             })
         }
-        return showDialog(root, roundRect(colors.surfaceContainerHigh, dpf(28f)), bottom = false, onDismiss)
+        return showPopup(root, roundRect(colors.surfaceContainerHigh, dpf(28f)), bottom = false, onDismiss)
     }
 
-    private fun showDialog(content: View, background: Drawable, bottom: Boolean, onDismiss: () -> Unit = {}): Dialog {
-        val dialog = Dialog(context, android.R.style.Theme_Material_Dialog_NoActionBar)
-        dialog.setContentView(content)
-        dialog.setCanceledOnTouchOutside(true)
-        dialog.window?.apply {
-            setBackgroundDrawable(background)
-            if (bottom) {
-                setGravity(Gravity.BOTTOM)
-                setLayout(MATCH_PARENT, WRAP_CONTENT)
-                setWindowAnimations(android.R.style.Animation_InputMethod)
-            } else {
-                val width = minOf(context.resources.displayMetrics.widthPixels - dp(48), dp(560))
-                setLayout(width, WRAP_CONTENT)
-            }
+    /**
+     * Adds [content] over everything in the activity: a dimming scrim (tap to dismiss) under a frame
+     * padded clear of the system bars and keyboard, holding the content at the bottom or centered.
+     */
+    @Suppress("DEPRECATION") // system window insets, before Android 11
+    private fun showPopup(content: View, background: Drawable, bottom: Boolean, onDismiss: () -> Unit = {}): Popup {
+        val holder = FrameLayout(context)
+        val scrim = View(context).apply {
+            setBackgroundColor(withAlpha(Color.BLACK, 0.5f))
+            alpha = 0f
         }
-        Popups.track(dialog, onDismiss)
-        dialog.show()
-        return dialog
+        // Not clickable, so taps beside the content fall through to the scrim
+        val frame = FrameLayout(context)
+        content.background = background
+        content.isClickable = true // taps on the content don't reach the scrim
+        frame.addView(content, if (bottom) {
+            FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
+        } else {
+            val width = minOf(context.resources.displayMetrics.widthPixels - dp(48), dp(560))
+            FrameLayout.LayoutParams(width, WRAP_CONTENT, Gravity.CENTER)
+        })
+        holder.addView(scrim)
+        holder.addView(frame)
+        holder.setOnApplyWindowInsetsListener { _, insets ->
+            val (top, bottomInset) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                bars.top to maxOf(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
+            } else {
+                insets.systemWindowInsetTop to insets.systemWindowInsetBottom
+            }
+            frame.setPadding(0, top, 0, bottomInset)
+            insets
+        }
+
+        val popup = Popup(holder, scrim, content, bottom, onDismiss)
+        scrim.setOnClickListener { popup.dismiss() }
+        // Hides the search keyboard, as a dialog window taking the focus did
+        context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(content.windowToken, 0)
+        (context as Activity).findViewById<ViewGroup>(android.R.id.content).addView(holder)
+        holder.requestApplyInsets()
+
+        scrim.animate().alpha(1f).setDuration(ENTER_MS)
+        if (bottom) {
+            // Slides up by its own height, known once laid out (before the first draw). The tag marks
+            // that it started, so later relayouts (e.g. the keyboard) don't restart it.
+            content.addOnLayoutChangeListener { view, _, top, _, bottomEdge, _, _, _, _ ->
+                if (view.tag == null) {
+                    view.tag = true
+                    view.translationY = (bottomEdge - top).toFloat()
+                    view.animate().translationY(0f).setDuration(ENTER_MS)
+                }
+            }
+        } else {
+            content.alpha = 0f
+            content.scaleX = 0.9f
+            content.scaleY = 0.9f
+            content.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTER_MS)
+        }
+        Popups.opened(popup)
+        return popup
+    }
+
+    private companion object {
+        const val ENTER_MS = 200L
     }
 }

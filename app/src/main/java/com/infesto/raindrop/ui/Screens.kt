@@ -148,7 +148,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 						activity
 					)
 				)
-			}
+			},
+			ui.menuItem("Licenses", R.drawable.ic_info) { activity.push(LicensesScreen(activity)) }
 		)))
 	}
 }
@@ -427,5 +428,38 @@ class FavoritesScreen(activity: MainActivity) : Screen(activity) {
 			reorder.addView(neighbour, from)
 			return true
 		}
+	}
+}
+
+/** Credits and licenses of the parts not made for Raindrop: the icons. */
+class LicensesScreen(activity: MainActivity) : Screen(activity) {
+	private val apacheLicense = readRaw(activity, R.raw.apache_license_2_0)
+
+	override fun render() {
+		val ui = activity.ui()
+		fun paragraph(value: String, sizeSp: Float = 14f) = ui.text(value, sizeSp, ui.colors.onSurfaceVariant).apply {
+			setPadding(dp(16), dp(8), dp(16), dp(8))
+		}
+		scaffold(ui, "Licenses", scrollList(ui, listOf(
+			ui.sectionTitle("Icons"),
+			paragraph("The icons in the app are Material Icons by Google, licensed under the Apache License, Version 2.0 (below)."),
+			paragraph(
+				"The app icon is the Android robot, reproduced or modified from work created and shared by Google " +
+					"and used according to terms described in the Creative Commons 3.0 Attribution License."
+			),
+			ui.sectionTitle("Apache License 2.0"),
+			paragraph(apacheLicense, 12f)
+		)))
+	}
+}
+
+/** The text of a raw resource. */
+@Suppress("ConvertTryFinallyToUseCall") // (size) use {} pulls in Kotlin's exception helpers
+private fun readRaw(context: Context, id: Int): String {
+	val input = context.resources.openRawResource(id)
+	try {
+		return String(input.readBytes())
+	} finally {
+		input.close()
 	}
 }

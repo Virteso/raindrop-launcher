@@ -238,6 +238,8 @@ class MainActivity : Activity() {
 		searchList = AppListView(this, withHeaders = false).apply { this.callbacks = callbacks }
 		allApps = AppListView(this, withHeaders = true).apply {
 			this.callbacks = callbacks
+			// Pulling down past the first letter goes back to the favorites
+			onPullPastTop = { if (state == LauncherState.ALL_APPS) setState(LauncherState.MAIN) }
 		}
 		home = HomeView(this, interactive = true).apply {
 			this.callbacks = callbacks

@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.ListView
 import com.infesto.raindrop.R
@@ -43,6 +44,13 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 			invalidateViews()
 		}
 	var callbacks: ItemCallbacks? = null
+
+	/** Called once per drag when the user keeps pulling down after reaching the top of the list. */
+	var onPullPastTop: (() -> Unit)? = null
+
+	// How far this drag has pulled past the top, in px; [pulled] once [onPullPastTop] ran
+	private var pull = 0
+	private var pulled = false
 
 	private var entries: List<Entry> = emptyList()
 
@@ -110,6 +118,17 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		cacheColorHint = Color.TRANSPARENT
 		isVerticalFadingEdgeEnabled = withHeaders
 		setAdapter(adapter)
+		setOnScrollListener(object : OnScrollListener {
+			override fun onScrollStateChanged(view: AbsListView, scrollState: Int) {
+				// A new drag
+				if (scrollState == OnScrollListener.SCROLL_STATE_TOUCH_SCROLL) {
+					pull = 0
+					pulled = false
+				}
+			}
+
+			override fun onScroll(view: AbsListView, first: Int, visible: Int, total: Int) {}
+		})
 		setOnItemClickListener { _, _, position, _ ->
 			val entry = entries[position]
 			when (val item = entry.item) {
@@ -126,6 +145,26 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 			}
 			true
 		}
+	}
+
+	// The list reports how far a drag goes past its edges (it shows an edge glow instead of moving):
+	// pulling down past the top is negative
+	override fun overScrollBy(
+		deltaX: Int, deltaY: Int, scrollX: Int, scrollY: Int, scrollRangeX: Int, scrollRangeY: Int,
+		maxOverScrollX: Int, maxOverScrollY: Int, isTouchEvent: Boolean
+	): Boolean {
+		// Flings reaching the top don't count
+		if (isTouchEvent && !pulled && onPullPastTop != null) {
+			pull = maxOf(0, pull - deltaY)
+			if (pull > PULL_DISTANCE_DP * resources.displayMetrics.density) {
+				pulled = true
+				onPullPastTop?.invoke()
+			}
+		}
+		return super.overScrollBy(
+			deltaX, deltaY, scrollX, scrollY, scrollRangeX, scrollRangeY,
+			maxOverScrollX, maxOverScrollY, isTouchEvent
+		)
 	}
 
 	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -215,6 +254,9 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		// View types
 		private const val SPACER = 0
 		private const val ROW = 1
+
+		/** How far past the top of the list a drag goes before [onPullPastTop]. */
+		private const val PULL_DISTANCE_DP = 40
 
 		/** The settings section's shortcuts. */
 		fun settingsActions(onSettings: () -> Unit, onInfo: () -> Unit) = listOf(

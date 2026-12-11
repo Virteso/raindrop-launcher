@@ -3,6 +3,7 @@ package com.infesto.raindrop.util
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -13,12 +14,13 @@ import android.provider.Settings
 import com.infesto.raindrop.data.models.AppInfo
 
 /**
- * Fetches all installed apps that have a launcher activity, sorted by label.
+ * Fetches all installed apps that have a launcher activity, sorted by label. With a [packageName],
+ * only that app (an empty list if it has no launcher activity, e.g. after uninstalling).
  */
-fun getInstalledApps(context: Context): List<AppInfo> {
+fun getInstalledApps(context: Context, packageName: String? = null): List<AppInfo> {
 	val pm = context.packageManager
 	val iconSize = (48 * context.resources.displayMetrics.density).toInt()
-	val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+	val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
 	return pm.queryIntentActivities(intent, 0).distinctBy { it.activityInfo.packageName }
 		.map {
 			AppInfo(
@@ -97,6 +99,20 @@ private fun drawnBounds(bitmap: Bitmap): FloatArray? {
 		minY - (side - (maxY - minY + 1)) / 2f,
 		side.toFloat()
 	)
+}
+
+/**
+ * Whether an [Intent.ACTION_PACKAGE_CHANGED] touches the app list: the whole package, or one of its
+ * launcher activities (apps switch their icon by enabling another activity-alias). Most changes are
+ * other components (services, receivers), which would reload for nothing.
+ */
+fun isLauncherChange(context: Context, pkg: String, intent: Intent): Boolean {
+	val changed = intent.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST) ?: return true
+	if (pkg in changed) return true
+	val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+	// Disabled ones too: the alias just switched away from is disabled now
+	return context.packageManager.queryIntentActivities(launcher, PackageManager.MATCH_DISABLED_COMPONENTS)
+		.any { it.activityInfo.name in changed }
 }
 
 fun launchApp(context: Context, app: AppInfo) {

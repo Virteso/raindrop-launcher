@@ -189,14 +189,18 @@ class LauncherModel private constructor(private val context: Context) {
 			.take(5)
 	}
 
-	fun refreshApps() {
+	/** Reloads all apps, or with a [packageName] only that one (installed, changed or uninstalled). */
+	fun refreshApps(packageName: String? = null) {
 		// Loading labels and icons for every app is slow: keep it off the main thread
 		worker.execute {
-			val installed = getInstalledApps(context)
+			val loaded = getInstalledApps(context, packageName)
 			main.post {
-				installedApps = installed
+				// Merged here rather than on the worker, so it builds on the latest list
+				installedApps = if (packageName == null) loaded
+				else (installedApps.filter { it.packageName != packageName } + loaded)
+					.sortedBy { it.label.lowercase() }
 				// Drop uninstalled apps from favorites, hidden apps and folders
-				val installedPackages = installed.mapTo(HashSet()) { it.packageName }
+				val installedPackages = installedApps.mapTo(HashSet()) { it.packageName }
 				batch {
 					repository.setFavorites(repository.favorites().filter {
 						it in installedPackages || it.toIntOrNull() != null

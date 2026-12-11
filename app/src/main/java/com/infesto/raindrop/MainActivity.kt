@@ -68,6 +68,7 @@ import com.infesto.raindrop.ui.setCursorColor
 import com.infesto.raindrop.ui.withAlpha
 import com.infesto.raindrop.util.hasMediaAccess
 import com.infesto.raindrop.util.isDefaultLauncher
+import com.infesto.raindrop.util.isLauncherChange
 import com.infesto.raindrop.util.launchApp
 import com.infesto.raindrop.util.openAppSettings
 import com.infesto.raindrop.util.openHomeSettings
@@ -136,8 +137,12 @@ class MainActivity : Activity() {
 	val screenHeight get() = root.height
 
 	private val packageReceiver = object : BroadcastReceiver() {
-		// Refresh the app list whenever a package is added, removed or changed
-		override fun onReceive(context: Context?, intent: Intent?) = model.refreshApps()
+		override fun onReceive(context: Context, intent: Intent) {
+			val pkg = intent.data?.schemeSpecificPart ?: return
+			if (intent.action != Intent.ACTION_PACKAGE_CHANGED || isLauncherChange(context, pkg, intent)) {
+				model.refreshApps(pkg)
+			}
+		}
 	}
 	private val modelListener: () -> Unit = { onModelChanged() }
 
@@ -163,6 +168,7 @@ class MainActivity : Activity() {
 			addAction(Intent.ACTION_PACKAGE_ADDED)
 			addAction(Intent.ACTION_PACKAGE_REMOVED)
 			addAction(Intent.ACTION_PACKAGE_REPLACED)
+			addAction(Intent.ACTION_PACKAGE_CHANGED)
 			addDataScheme("package")
 		})
 		if (model.shouldOfferMedia()) {

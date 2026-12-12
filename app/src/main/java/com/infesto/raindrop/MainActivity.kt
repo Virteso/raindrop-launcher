@@ -165,7 +165,6 @@ class MainActivity : Activity() {
 
 	// --- Building and laying out the views ---
 
-	@Suppress("DEPRECATION") // system window insets, before Android 11
 	private fun buildViews() {
 		root = FrameLayout(this)
 		launcher = FrameLayout(this)
@@ -192,11 +191,8 @@ class MainActivity : Activity() {
 		root.addView(launcher)
 		root.addView(settings.view)
 		root.setOnApplyWindowInsetsListener { _, insets ->
-			val (top, bottom) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-				insets.getInsets(WindowInsets.Type.systemBars()).let { it.top to it.bottom }
-			} else {
-				insets.systemWindowInsetTop to insets.systemWindowInsetBottom
-			}
+			val bars = insets.getInsets(WindowInsets.Type.systemBars())
+			val (top, bottom) = bars.top to bars.bottom
 			if (top != insetTop || bottom != insetBottom) {
 				insetTop = top
 				insetBottom = bottom
@@ -320,16 +316,13 @@ class MainActivity : Activity() {
 		fontPicked = onPicked
 		// Font files have no reliable MIME type across file managers, so allow any file;
 		// importing checks that it really is a font
-		@Suppress("DEPRECATION")
 		startActivityForResult(
 			Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
 				.setType("*/*"), REQUEST_FONT
 		)
 	}
 
-	@Deprecated("Deprecated in Java")
 	override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-		@Suppress("DEPRECATION")
 		super.onActivityResult(requestCode, resultCode, data)
 		if (requestCode == REQUEST_FONT && resultCode == RESULT_OK) data?.data?.let { fontPicked?.invoke(it) }
 		fontPicked = null

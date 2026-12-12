@@ -4,7 +4,6 @@ import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.os.Build
 import android.view.View
 import com.infesto.raindrop.data.models.FontChoice
 import com.infesto.raindrop.data.models.ListFont
@@ -105,13 +104,11 @@ fun hexToHsl(hex: String): FloatArray? {
 
 /**
  * The home screen wallpaper's main color as HSL, where a new theme color starts. Read from the
- * wallpaper itself, so it doesn't depend on the device applying Material You color. Null before
- * Android 8.1 or when the wallpaper reports no colors. Asks the system service: LauncherModel caches it.
+ * wallpaper itself, so it doesn't depend on the device applying Material You color. Null when the
+ * wallpaper reports no colors. Asks the system service: LauncherModel caches it.
  */
 fun wallpaperHsl(context: Context): FloatArray? {
-	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
-	val colors =
-		WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+	val colors = WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
 	return colors?.let { colorToHsl(it.primaryColor.toArgb()) }
 }
 

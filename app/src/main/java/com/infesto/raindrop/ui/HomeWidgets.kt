@@ -11,7 +11,6 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.AlarmClock
@@ -69,10 +68,8 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 		date.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16 * style.dateScale)
 		date.typeface = look.dateFont
 		date.setTextColor(look.colors.onBackground)
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-			time.lineHeight = context.spf(64 * style.clockScale).toInt()
-			date.lineHeight = context.spf(24 * style.dateScale).toInt()
-		}
+		time.lineHeight = context.spf(64 * style.clockScale).toInt()
+		date.lineHeight = context.spf(24 * style.dateScale).toInt()
 		date.visibility = if (style.showDate) VISIBLE else GONE
 		update()
 	}

@@ -11,7 +11,6 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.os.Build
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
@@ -101,11 +100,9 @@ fun EditText.afterTextChanged(block: (String) -> Unit) =
 		override fun afterTextChanged(s: Editable?) = block(s.toString())
 	})
 
-/** A 2dp text cursor in [color] (the theme's accent is used before Android 10). */
+/** A 2dp text cursor in [color]. */
 fun EditText.setCursorColor(color: Int) {
-	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-		textCursorDrawable = roundRect(color, 0f).apply { setSize(context.dp(2), 0) }
-	}
+	textCursorDrawable = roundRect(color, 0f).apply { setSize(context.dp(2), 0) }
 }
 
 /** A ScrollView no taller than [maxHeight] px. */
@@ -367,7 +364,6 @@ class Ui(val context: Context, val colors: Colors) {
 	 * Adds [content] over everything in the activity: a dimming scrim (tap to dismiss) under a frame
 	 * padded clear of the system bars and keyboard, holding the content at the bottom or centered.
 	 */
-	@Suppress("DEPRECATION") // system window insets, before Android 11
 	private fun showPopup(
 		content: View,
 		background: Drawable,
@@ -394,12 +390,9 @@ class Ui(val context: Context, val colors: Colors) {
 		holder.addView(scrim)
 		holder.addView(frame)
 		holder.setOnApplyWindowInsetsListener { _, insets ->
-			val (top, bottomInset) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-				val bars = insets.getInsets(WindowInsets.Type.systemBars())
-				bars.top to maxOf(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
-			} else {
-				insets.systemWindowInsetTop to insets.systemWindowInsetBottom
-			}
+			val bars = insets.getInsets(WindowInsets.Type.systemBars())
+			val top = bars.top
+			val bottomInset = maxOf(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
 			frame.setPadding(0, top, 0, bottomInset)
 			insets
 		}

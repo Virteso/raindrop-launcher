@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.app.WallpaperManager
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.infesto.raindrop.data.models.AppFolder
@@ -96,14 +95,12 @@ class LauncherModel private constructor(private val context: Context) {
 		load()
 		refreshApps()
 		// A new wallpaper: the theme color follows it until one is chosen
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-			WallpaperManager.getInstance(context).addOnColorsChangedListener({ _, which ->
-				if (which and WallpaperManager.FLAG_SYSTEM != 0) {
-					wallpaperColor = wallpaperHsl(context)
-					reload()
-				}
-			}, main)
-		}
+		WallpaperManager.getInstance(context).addOnColorsChangedListener({ _, which ->
+			if (which and WallpaperManager.FLAG_SYSTEM != 0) {
+				wallpaperColor = wallpaperHsl(context)
+				reload()
+			}
+		}, main)
 		worker.execute {
 			val files = listFontFiles(context)
 			main.post { fontFiles = files; notifyListeners() }

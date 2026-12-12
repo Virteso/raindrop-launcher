@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.os.Build
 import android.text.TextPaint
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -130,10 +129,7 @@ class SideIndexView(context: Context) : View(context) {
 		invalidate()
 		if (index != active) {
 			active = index
-			performHapticFeedback(
-				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) HapticFeedbackConstants.TEXT_HANDLE_MOVE
-				else HapticFeedbackConstants.CLOCK_TICK
-			)
+			performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
 			onLetter(index)
 		}
 	}

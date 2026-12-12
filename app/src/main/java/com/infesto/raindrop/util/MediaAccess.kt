@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import android.text.TextUtils
 import android.service.notification.NotificationListenerService
@@ -28,14 +27,10 @@ fun hasMediaAccess(context: Context): Boolean {
 
 /** Opens the system screen where notification access is granted (the launcher's own entry where possible). */
 fun openMediaAccessSettings(context: Context) {
-	val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-		Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
-			Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-			mediaListenerComponent(context).flattenToString()
-		)
-	} else {
-		Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-	}
+	val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+		Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+		mediaListenerComponent(context).flattenToString()
+	)
 	try {
 		context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 	} catch (_: ActivityNotFoundException) {

@@ -67,6 +67,13 @@ class LauncherModel private constructor(private val context: Context) {
 	/** [alphabeticalItems] grouped by first letter. */
 	var letterGroups: List<Pair<Char, List<LauncherItem>>> = emptyList(); private set
 
+	private var folderItems: List<LauncherItem> = emptyList()
+
+	/** [letterGroups] with the hidden apps too, for managing them in the app list. */
+	fun letterGroupsWithHidden() = groupByLetter(
+		(allApps.map { LauncherItem.App(it) } + folderItems).sortedBy { it.label.lowercase() }
+	)
+
 	/** Where favorites start, in px from the top; negative means unset (see [homeAnchorY]). */
 	var homeAnchor = SettingsRepository.DEFAULT_HOME_ANCHOR; private set
 
@@ -167,8 +174,8 @@ class LauncherModel private constructor(private val context: Context) {
 			else appsByPackage[entry]?.let { LauncherItem.App(it) }
 		}
 		val appItems = allApps.filter { it.packageName !in hidden }.map { LauncherItem.App(it) }
-		alphabeticalItems =
-			(appItems + folders.map { it.toItem() }).sortedBy { it.label.lowercase() }
+		folderItems = folders.map { it.toItem() }
+		alphabeticalItems = (appItems + folderItems).sortedBy { it.label.lowercase() }
 		letterGroups = groupByLetter(alphabeticalItems)
 	}
 

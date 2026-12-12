@@ -6,9 +6,13 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.view.View
+import android.content.res.ColorStateList
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.AbsListView
 import android.widget.BaseAdapter
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ListView
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.models.LauncherItem
@@ -21,6 +25,17 @@ const val FAVORITES_MARK = '★'
 
 /** A shortcut in the settings section that ends the A-Z list. */
 class ListAction(val label: String, val icon: Int, val onClick: () -> Unit)
+
+/**
+ * The list's manage mode: each app gets an eye (shown/hidden) and a star (favorite) button, each
+ * folder a star. Keys are package names or folder keys, as in [LauncherItem.key].
+ */
+class ManageMode(
+	val hidden: Set<String>,
+	val favorites: List<String>,
+	val onToggleHidden: (packageName: String) -> Unit,
+	val onToggleFavorite: (key: String) -> Unit
+)
 
 /**
  * The A-Z list (letter headers, then a settings section) or, without [withHeaders], the search
@@ -44,6 +59,13 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 			invalidateViews()
 		}
 	var callbacks: ItemCallbacks? = null
+
+	/** Non-null puts the list in manage mode (taps on rows then do nothing). */
+	var manage: ManageMode? = null
+		set(value) {
+			field = value
+			adapter.notifyDataSetChanged()
+		}
 
 	/** Called once per drag when the user keeps pulling down after reaching the top of the list. */
 	var onPullPastTop: (() -> Unit)? = null
@@ -73,9 +95,14 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		override fun getCount() = entries.size
 		override fun getItem(position: Int) = entries[position]
 		override fun getItemId(position: Int) = position.toLong()
-		override fun getViewTypeCount() = 2
-		override fun getItemViewType(position: Int) =
-			if (entries[position].isSpacer) SPACER else ROW
+		override fun getViewTypeCount() = 3
+		override fun getItemViewType(position: Int) = entries[position].let {
+			when {
+				it.isSpacer -> SPACER
+				it.item != null && manage != null -> MANAGE_ROW
+				else -> ROW
+			}
+		}
 
 		override fun areAllItemsEnabled() = false
 		override fun isEnabled(position: Int) =
@@ -88,8 +115,16 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 					layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, leadingSpace)
 				}
 			}
-			val row = convertView as? ItemRow ?: ItemRow(context)
 			val look = look!!
+			val manage = manage
+			if (entry.item != null && manage != null) {
+				val row = convertView as? ManageRow ?: ManageRow(context)
+				row.bind(entry.item, look, manage)
+				row.row.letter = entry.letter
+				row.alpha = alphaFor(entry.letter)
+				return row
+			}
+			val row = convertView as? ItemRow ?: ItemRow(context)
 			when {
 				entry.item != null -> row.bindItem(entry.item, look)
 				entry.action != null -> row.bindAction(
@@ -131,6 +166,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		})
 		setOnItemClickListener { _, _, position, _ ->
 			val entry = entries[position]
+			if (manage != null && entry.item != null) return@setOnItemClickListener
 			when (val item = entry.item) {
 				is LauncherItem.App -> callbacks?.onApp(item.app)
 				is LauncherItem.Folder -> callbacks?.onFolder(item)
@@ -245,8 +281,9 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 
 	private fun applyAlpha() {
 		for (i in 0 until childCount) {
-			val row = getChildAt(i) as? ItemRow ?: continue
-			row.alpha = alphaFor(row.letter)
+			val row = getChildAt(i)
+			val letter = (row as? ItemRow ?: (row as? ManageRow)?.row ?: continue).letter
+			row.alpha = alphaFor(letter)
 		}
 	}
 
@@ -254,14 +291,56 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		// View types
 		private const val SPACER = 0
 		private const val ROW = 1
+		private const val MANAGE_ROW = 2
 
 		/** How far past the top of the list a drag goes before [onPullPastTop]. */
 		private const val PULL_DISTANCE_DP = 40
 
-		/** The settings section's shortcuts. */
-		fun settingsActions(onSettings: () -> Unit, onInfo: () -> Unit) = listOf(
+		/** The settings section's shortcuts; the first one enters or leaves manage mode. */
+		fun settingsActions(managing: Boolean, onManage: () -> Unit, onSettings: () -> Unit, onInfo: () -> Unit) = listOf(
 			ListAction("Raindrop settings", R.drawable.ic_settings, onSettings),
-			ListAction("Raindrop app info", R.drawable.ic_info, onInfo)
+			ListAction("Raindrop app info", R.drawable.ic_info, onInfo),
+			ListAction(if (managing) "Done managing apps" else "Manage apps", if (managing) R.drawable.ic_check else R.drawable.ic_edit, onManage),
 		)
+	}
+}
+
+/** An app or folder row in manage mode: the row, then its eye (apps only) and star buttons. */
+private class ManageRow(context: Context) : LinearLayout(context) {
+	val row = ItemRow(context)
+	private val eye = button()
+	private val star = button()
+
+	init {
+		gravity = Gravity.CENTER_VERTICAL
+		addView(row, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+		addView(eye)
+		addView(star)
+	}
+
+	private fun button() = ImageView(context).apply {
+		scaleType = ImageView.ScaleType.CENTER
+		background = circleRipple()
+		layoutParams = LayoutParams(context.dp(48), context.dp(48))
+	}
+
+	fun bind(item: LauncherItem, look: Look, manage: ManageMode) {
+		row.bindItem(item, look)
+		val tint = ColorStateList.valueOf(look.colors.onBackground)
+		val app = (item as? LauncherItem.App)?.app
+		val hidden = app != null && app.packageName in manage.hidden
+		// Hidden apps are only listed here: dimmed
+		row.alpha = if (hidden) 0.4f else 1f
+		// Stateful icons show the current state, as in the long-press menu (crossed-out eye = hidden)
+		eye.visibility = if (app != null) VISIBLE else INVISIBLE
+		eye.setImageResource(if (hidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility)
+		eye.imageTintList = tint
+		eye.contentDescription = if (hidden) "Unhide ${item.label}" else "Hide ${item.label}"
+		eye.setOnClickListener { app?.let { manage.onToggleHidden(it.packageName) } }
+		val favorite = item.key in manage.favorites
+		star.setImageResource(if (favorite) R.drawable.ic_star else R.drawable.ic_star_border)
+		star.imageTintList = tint
+		star.contentDescription = if (favorite) "Remove ${item.label} from favorites" else "Add ${item.label} to favorites"
+		star.setOnClickListener { manage.onToggleFavorite(item.key) }
 	}
 }

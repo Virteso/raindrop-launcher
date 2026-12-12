@@ -253,6 +253,8 @@ class MainActivity : Activity() {
 		state = newState
 		// Leaving the home screen (e.g. home button -> search) cancels position editing
 		if (newState != LauncherState.MAIN) home.stopEditing()
+		// Leaving the app list ends managing it
+		if (newState != LauncherState.ALL_APPS) appList.stopManaging()
 		if (wasSearch) search.close()
 		if (newState == LauncherState.SEARCH) search.open()
 		updateViews(instant = appList.scrubLetter != null)
@@ -292,8 +294,8 @@ class MainActivity : Activity() {
 		}
 	}
 
-	/** Opens the home screen with the position bar (e.g. from the home screen settings). */
-	fun editHomePosition() {
+	/** Opens the home screen in favorites edit mode (e.g. from the settings). */
+	fun editFavorites() {
 		settings.close()
 		home.startEditing()
 	}
@@ -331,13 +333,14 @@ class MainActivity : Activity() {
 	// --- Back and home ---
 
 	private fun canGoBack() =
-		Popups.isOpen || settings.isOpen || state != LauncherState.MAIN || home.isEditing
+		Popups.isOpen || settings.isOpen || state != LauncherState.MAIN || home.isEditing || appList.isManaging
 
 	private fun goBack() {
 		when {
 			Popups.isOpen -> Popups.dismissTop()
 			settings.isOpen -> settings.pop()
 			home.isEditing -> home.stopEditing()
+			appList.isManaging -> appList.stopManaging()
 			else -> setState(LauncherState.MAIN)
 		}
 	}

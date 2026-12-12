@@ -7,6 +7,7 @@ import com.infesto.raindrop.ui.Colors
 import com.infesto.raindrop.ui.FAVORITES_MARK
 import com.infesto.raindrop.ui.ItemCallbacks
 import com.infesto.raindrop.ui.Look
+import com.infesto.raindrop.ui.ManageMode
 import com.infesto.raindrop.ui.SETTINGS_MARK
 import com.infesto.raindrop.ui.SIDE_INDEX_WIDTH
 import com.infesto.raindrop.ui.SettingsScreen
@@ -24,8 +25,11 @@ import com.infesto.raindrop.util.openAppSettings
 class AppListPage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 	val list = AppListView(activity, withHeaders = true).apply {
 		this.callbacks = callbacks
-		// Pulling down past the first letter goes back to the favorites
-		onPullPastTop = { if (activity.state == LauncherState.ALL_APPS) activity.setState(LauncherState.MAIN) }
+		// Pulling down past the first letter goes back to the favorites, except while managing the list
+		// (leave that with back or home)
+		onPullPastTop = {
+			if (activity.state == LauncherState.ALL_APPS && !isManaging) activity.setState(LauncherState.MAIN)
+		}
 	}
 
 	/** Separate from the list so a drag isn't interrupted when the index switches views. */
@@ -47,6 +51,21 @@ class AppListPage(private val activity: MainActivity, callbacks: ItemCallbacks) 
 	/** Where the favorites start (px from the top); scrubbing puts each letter's first app here. */
 	private var anchorY = 0
 
+	/** Manage mode: every app (hidden ones too) with eye and star buttons to hide or favorite it. */
+	var isManaging = false
+		private set
+
+	fun startManaging() = setManaging(true)
+
+	fun stopManaging() = setManaging(false)
+
+	private fun setManaging(managing: Boolean) {
+		if (managing == isManaging) return
+		isManaging = managing
+		update(force = true)
+		activity.updateBack()
+	}
+
 	fun applyLook(look: Look, colors: Colors) {
 		list.layoutDirection = look.style.layoutDirection
 		sideIndex.layoutDirection = look.style.layoutDirection
@@ -59,15 +78,24 @@ class AppListPage(private val activity: MainActivity, callbacks: ItemCallbacks) 
 	/** Rebuilds the list and index from the model; [force] also when the groups are unchanged. */
 	fun update(force: Boolean) {
 		val model = activity.model
+		val groups = if (isManaging) model.letterGroupsWithHidden() else model.letterGroups
+		list.manage = if (isManaging) ManageMode(
+			model.hidden,
+			model.favorites,
+			onToggleHidden = { model.toggleHidden(it) },
+			onToggleFavorite = { model.toggleFavorite(it) }
+		) else null
 		list.setGroups(
-			model.letterGroups,
+			groups,
 			AppListView.settingsActions(
+				isManaging,
+				onManage = { setManaging(!isManaging) },
 				onSettings = { activity.settings.open(SettingsScreen(activity)) },
 				onInfo = { openAppSettings(activity, activity.packageName) }
 			),
 			force = force
 		)
-		letters = listOf(FAVORITES_MARK) + model.letterGroups.map { it.first } + SETTINGS_MARK
+		letters = listOf(FAVORITES_MARK) + groups.map { it.first } + SETTINGS_MARK
 		sideIndex.letters = letters
 	}
 
@@ -94,7 +122,9 @@ class AppListPage(private val activity: MainActivity, callbacks: ItemCallbacks) 
 		sideIndex.lettersVisible = lettersVisible
 	}
 
-	private fun onScrub(index: Int) {
+	private fun onScrub(scrubbed: Int) {
+		// While managing, the favorites entry stays on the list: it acts as the first letter
+		val index = if (isManaging) scrubbed.coerceAtLeast(1) else scrubbed
 		val letter = letters.getOrNull(index) ?: return
 		scrubLetter = letter
 		list.setActiveLetter(letter)

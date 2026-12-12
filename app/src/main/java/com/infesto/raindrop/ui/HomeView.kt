@@ -14,13 +14,19 @@ import android.widget.ScrollView
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.models.LauncherItem
 
-/** Callbacks for moving the favorites block; non-null puts [HomeView] in edit mode. */
-class PositionEdit(
+/**
+ * Callbacks for editing the favorites in place (moving the block, reordering and removing rows);
+ * non-null puts [HomeView] in edit mode.
+ */
+class HomeEdit(
 	/** Called with the drag distance in px (physical screen directions, not mirrored). */
 	val onMoveBy: (dx: Int, dy: Int) -> Unit,
 	val onAccept: () -> Unit,
 	/** Shown once the block has been moved; returns it to where it was when editing started. */
-	val onReset: (() -> Unit)?
+	val onReset: (() -> Unit)?,
+	/** The favorites' keys in their new order, once a dragged row is dropped. */
+	val onReorder: (keys: List<String>) -> Unit,
+	val onRemove: (key: String) -> Unit
 )
 
 /** What the home screen shows. */
@@ -71,6 +77,9 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 	private var media: MediaView? = null
 	private val editOverlay = EditOverlay(context)
 
+	/** Whether the favorite rows were built for edit mode (remove button, drag to reorder). */
+	private var rowsEditable = false
+
 	init {
 		topBox.addView(
 			topColumn,
@@ -102,30 +111,9 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		// If the clock doesn't fit below the status bar, the space grows instead of cutting it off
 		topBox.minimumHeight = config.anchorY
 
-		if (old == null || old.items != config.items || old.look !== look || old.showLabels != config.showLabels) {
-			favorites.removeAllViews()
-			config.items.forEach { item ->
-				val row = ItemRow(context)
-				row.bindItem(item, look, config.showLabels)
-				if (interactive) {
-					row.background = ripple()
-					row.setOnClickListener {
-						when (item) {
-							is LauncherItem.App -> callbacks?.onApp(item.app)
-							is LauncherItem.Folder -> callbacks?.onFolder(item)
-						}
-					}
-					row.setOnLongClickListener {
-						when (item) {
-							is LauncherItem.App -> callbacks?.onAppLong(item.app)
-							is LauncherItem.Folder -> callbacks?.onFolderLong(item)
-						}
-						true
-					}
-				}
-				favorites.addView(row, lp())
-			}
-		}
+		if (old == null || old.items != config.items || old.look !== look || old.showLabels != config.showLabels ||
+			rowsEditable != (editOverlay.edit != null)
+		) buildRows()
 
 		if (config.showClock) {
 			val clock = clock ?: ClockView(context, interactive).also {
@@ -153,10 +141,110 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		favorites.minimumHeight = if (editOverlay.edit != null) rowHeight() else 0
 	}
 
+	private fun buildRows() {
+		val config = config ?: return
+		val look = config.look
+		rowsEditable = editOverlay.edit != null
+		favorites.removeAllViews()
+		val ui = Ui(context, look.colors)
+		config.items.forEach { item ->
+			val row = ItemRow(context)
+			row.bindItem(item, look, config.showLabels)
+			if (rowsEditable) {
+				// The whole row is the drag handle; taps do nothing while editing
+				val remove = ui.iconButton(R.drawable.ic_clear, "Remove ${item.label} from favorites", Ui.ButtonStyle.TONAL) {
+					editOverlay.edit?.onRemove?.invoke(item.key)
+				}
+				val line = ui.horizontal().apply {
+					gravity = Gravity.CENTER_VERTICAL
+					tag = item.key
+					addView(row, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+					addView(remove)
+					setOnTouchListener(ReorderDrag(this))
+				}
+				favorites.addView(line, lp())
+				return@forEach
+			}
+			if (interactive) {
+				row.background = ripple()
+				row.setOnClickListener {
+					when (item) {
+						is LauncherItem.App -> callbacks?.onApp(item.app)
+						is LauncherItem.Folder -> callbacks?.onFolder(item)
+					}
+				}
+				row.setOnLongClickListener {
+					when (item) {
+						is LauncherItem.App -> callbacks?.onAppLong(item.app)
+						is LauncherItem.Folder -> callbacks?.onFolderLong(item)
+					}
+					true
+				}
+			}
+			favorites.addView(row, lp())
+		}
+	}
+
+	/**
+	 * Drags a favorite [row] vertically. Once it has moved half a row, it swaps with its neighbour
+	 * (the neighbour's view is moved, so this row keeps the touch) and the offset is corrected by one
+	 * row height. The new order is saved on drop: saving rebuilds the rows, which would end the drag.
+	 */
+	private inner class ReorderDrag(private val row: View) : OnTouchListener {
+		private var lastY = 0
+		private var offset = 0
+		private var moved = false
+
+		@SuppressLint("ClickableViewAccessibility")
+		override fun onTouch(view: View, event: MotionEvent): Boolean {
+			when (event.actionMasked) {
+				MotionEvent.ACTION_DOWN -> {
+					view.parent.requestDisallowInterceptTouchEvent(true)
+					config?.let { row.background = roundRect(withAlpha(it.look.colors.surfaceVariant, 0.9f), context.dpf(12f)) }
+					row.z = context.dpf(4f)
+					offset = 0
+				}
+
+				MotionEvent.ACTION_MOVE -> {
+					offset += event.rawY.toInt() - lastY
+					val half = row.height / 2
+					if (offset > half && move(1)) offset -= row.height
+					else if (offset < -half && move(-1)) offset += row.height
+					row.translationY = offset.toFloat()
+				}
+
+				MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+					row.background = null
+					row.z = 0f
+					row.translationY = 0f
+					if (moved) {
+						moved = false
+						editOverlay.edit?.onReorder?.invoke((0 until favorites.childCount).map { favorites.getChildAt(it).tag as String })
+					}
+				}
+			}
+			lastY = event.rawY.toInt()
+			return true
+		}
+
+		/** Moves one slot up (-1) or down (+1); false at either end of the list. */
+		private fun move(direction: Int): Boolean {
+			val from = favorites.indexOfChild(row)
+			val to = from + direction
+			if (from < 0 || to < 0 || to >= favorites.childCount) return false
+			val neighbour = favorites.getChildAt(to)
+			favorites.removeView(neighbour)
+			favorites.addView(neighbour, from)
+			moved = true
+			return true
+		}
+	}
+
 	private fun rowHeight() = rowHeight(context, config?.look?.style?.appScale ?: 1f)
 
-	fun setEdit(edit: PositionEdit?) {
+	fun setEdit(edit: HomeEdit?) {
 		editOverlay.setEdit(edit)
+		if (rowsEditable != (edit != null)) buildRows()
 		editOverlay.visibility = if (edit != null) VISIBLE else GONE
 		// While editing, at least one row high so the side line and handle show without favorites
 		favorites.minimumHeight = if (edit != null) rowHeight() else 0
@@ -189,7 +277,7 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
  * and the up/down handle, and a line on their start edge with a sideways handle.
  */
 private class EditOverlay(context: Context) : FrameLayout(context) {
-	var edit: PositionEdit? = null
+	var edit: HomeEdit? = null
 		private set
 	var colors: Colors? = null
 		set(value) {
@@ -213,7 +301,7 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 		setWillNotDraw(false)
 	}
 
-	fun setEdit(edit: PositionEdit?) {
+	fun setEdit(edit: HomeEdit?) {
 		this.edit = edit
 		reset?.visibility = if (edit?.onReset != null) VISIBLE else GONE
 	}
@@ -313,7 +401,8 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 		lineTo = if (rtl) startX - d else endX - d
 		// End-aligned (clear of the icons) with the grab button outermost, so it doesn't shift under
 		// the finger when the reset button appears mid-drag
-		val barEnd = if (rtl) lineFrom + context.dpf(8f) else lineTo - context.dpf(8f)
+		val barInset = context.dpf(48f)
+		val barEnd = if (rtl) endX + barInset else endX - barInset
 		bar.translationX = if (rtl) barEnd else barEnd - bar.width
 		bar.translationY = top - bar.height / 2f
 		sideHandle?.let {

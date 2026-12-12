@@ -2,21 +2,17 @@ package com.infesto.raindrop.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.infesto.raindrop.MainActivity
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.LauncherModel
-import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.util.hasMediaAccess
 import com.infesto.raindrop.util.openMediaAccessSettings
 import java.nio.charset.StandardCharsets
@@ -103,18 +99,6 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 		scaffold(
 			ui, "Raindrop Settings", scrollList(
 				ui, listOf(
-			ui.menuItem("Favorites", R.drawable.ic_star) {
-				activity.settings.push(
-					FavoritesScreen(
-						activity
-					)
-				)
-			},
-			ui.menuItem("Hidden Apps", R.drawable.ic_visibility_off) {
-				activity.settings.push(
-					HiddenAppsScreen(activity)
-				)
-			},
 			ui.menuItem(
 				"Theme",
 				R.drawable.ic_brush
@@ -140,7 +124,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 }
 
 class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
-	// Drafts: shown in the preview, saved when the screen is left. The position is edited on the home screen itself.
+	// Drafts: shown in the preview, saved when the screen is left. The favorites are edited on the home screen itself.
 	private var showLabels = model.showFavoriteLabels
 	private var showIndex = model.showHomeIndex
 	private var showClock = model.showHomeClock
@@ -160,11 +144,8 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 		val items = ArrayList(
 			listOf(
 			homePreview(ui),
-			// Opens the home screen with the position bar, where the favorites are dragged into place
-			ui.menuItem(
-				"Edit favorites position",
-				R.drawable.ic_home
-			) { activity.editHomePosition() },
+			// Opens the home screen in edit mode: move the favorites, reorder and remove them in place
+			ui.menuItem("Edit home screen", R.drawable.ic_home) { activity.editFavorites() },
 			ui.switchRow("Show favorite app names", showLabels) { showLabels = it; render() },
 			ui.switchRow("Show alphabet on home screen", showIndex) {
 				showIndex = it; render()
@@ -191,11 +172,6 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 			) {
 				openMediaAccessSettings(activity)
 			}
-		}
-		items += ui.menuItem("Reorder favorites", R.drawable.ic_star) {
-			activity.settings.push(
-				FavoritesScreen(activity)
-			)
 		}
 		val reset = resetButton(ui, changed) {
 			showLabels = model.showFavoriteLabels
@@ -286,138 +262,6 @@ class ScaledFrame(context: Context, private val contentWidth: Int, private val c
 	}
 
 	override fun onInterceptTouchEvent(ev: MotionEvent) = true
-}
-
-/** Icon, label and [trailing] buttons: a row of the hidden apps and favorites screens. */
-private fun Ui.entryRow(icon: View, label: String, vararg trailing: View) =
-	horizontal(icon, space(16), text(label, singleLine = true).weighted()).apply {
-		// Added one by one: spreading them into horizontal() pulls in Kotlin's SpreadBuilder
-		trailing.forEach { addView(it) }
-		setPadding(dp(16), dp(4), dp(8), dp(4))
-	}
-
-/** Shown instead of an empty list. */
-private fun Ui.emptyNote(value: String) = text(value, 14f, colors.onSurfaceVariant).apply {
-	setPadding(dp(16), dp(16), dp(16), dp(16))
-}
-
-/** The hidden apps (hidden from their long-press menu), each with a button to show it in the app list again. */
-class HiddenAppsScreen(activity: MainActivity) : Screen(activity) {
-	override fun render() {
-		val ui = activity.ui()
-		val rows = model.allApps.filter { it.packageName in model.hidden }.map { app ->
-			val icon = IconView(activity, dp(32), LauncherItem.App(app), model.listStyle, ui.colors)
-			ui.entryRow(
-				icon,
-				app.label,
-				ui.iconButton(R.drawable.ic_visibility, "Unhide ${app.label}") {
-					model.toggleHidden(app.packageName)
-				})
-		}
-		val content =
-			rows.ifEmpty { listOf(ui.emptyNote("No hidden apps. Apps are hidden from their long-press menu.")) }
-		scaffold(ui, "Hidden Apps", scrollList(ui, content))
-	}
-}
-
-/**
- * The favorites (added from an app's or folder's long-press menu) in their home screen order: drag
- * to reorder, or remove.
- */
-class FavoritesScreen(activity: MainActivity) : Screen(activity) {
-	/** The displayed favorites order; updated immediately, then saved. */
-	private val favorites = ArrayList(model.favoriteItems)
-	private val reorder = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-	private lateinit var ui: Ui
-
-	override fun render() {
-		ui = activity.ui()
-		(reorder.parent as? ViewGroup)?.removeView(reorder)
-		fillReorder()
-		scaffold(ui, "Favorites", scrollList(ui, listOf(reorder)))
-	}
-
-	// Only this screen changes the favorites meanwhile: rebuilding would interrupt a drag
-	override fun onModelChanged() {}
-
-	private fun remove(item: LauncherItem) {
-		favorites -= item
-		model.saveFavoritesOrder(favorites.map { it.key }, removed = item.key)
-		fillReorder()
-	}
-
-	private fun fillReorder() {
-		reorder.removeAllViews()
-		if (favorites.isEmpty()) reorder.addView(ui.emptyNote("No favorites. Apps and folders are added from their long-press menu."))
-		favorites.forEach { reorder.addView(reorderRow(it)) }
-	}
-
-	@SuppressLint("ClickableViewAccessibility") // the handle is drag-only, with nothing to click
-	private fun reorderRow(item: LauncherItem): View {
-		val icon = IconView(activity, dp(32), item, model.listStyle, ui.colors)
-		val remove = ui.iconButton(R.drawable.ic_delete, "Remove from favorites") { remove(item) }
-			.apply { imageTintList = ColorStateList.valueOf(ui.colors.onSurfaceVariant) }
-		// Drag handle: dragging starts immediately here (no long-press)
-		val handle = ui.icon(R.drawable.ic_menu, ui.colors.onSurfaceVariant, 48).apply {
-			setPadding(dp(12), dp(12), dp(12), dp(12))
-			contentDescription = "Drag to reorder"
-		}
-		val row = ui.entryRow(icon, item.label, remove, handle)
-		handle.setOnTouchListener(ReorderDrag(row, item))
-		return row
-	}
-
-	/**
-	 * Drags [row] vertically. Once it has moved half a row, it swaps with its neighbour (the neighbour's
-	 * view is moved, so this row keeps the touch) and the offset is corrected by one row height, so the
-	 * row stays under the finger.
-	 */
-	private inner class ReorderDrag(private val row: View, private val item: LauncherItem) :
-		View.OnTouchListener {
-		private var lastY = 0
-		private var offset = 0
-
-		@SuppressLint("ClickableViewAccessibility")
-		override fun onTouch(view: View, event: MotionEvent): Boolean {
-			when (event.actionMasked) {
-				MotionEvent.ACTION_DOWN -> {
-					view.parent.requestDisallowInterceptTouchEvent(true)
-					row.background = GradientDrawable().apply { setColor(ui.colors.surfaceVariant) }
-					row.z = dp(4).toFloat()
-					offset = 0
-				}
-
-				MotionEvent.ACTION_MOVE -> {
-					offset += event.rawY.toInt() - lastY
-					val half = row.height / 2
-					if (offset > half && move(1)) offset -= row.height
-					else if (offset < -half && move(-1)) offset += row.height
-					row.translationY = offset.toFloat()
-				}
-
-				MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-					row.background = null
-					row.z = 0f
-					row.translationY = 0f
-				}
-			}
-			lastY = event.rawY.toInt()
-			return true
-		}
-
-		/** Moves one slot up (-1) or down (+1); false at either end of the list. */
-		private fun move(direction: Int): Boolean {
-			val from = favorites.indexOf(item)
-			val to = from + direction
-			if (from < 0 || to < 0 || to >= favorites.size) return false
-			favorites.add(to, favorites.removeAt(from))
-			model.saveFavoritesOrder(favorites.map { it.key })
-			val neighbour = reorder.getChildAt(to)
-			reorder.removeView(neighbour)
-			reorder.addView(neighbour, from)
-			return true
-		}
-	}
 }
 
 /** Credits and licenses of the parts not made for Raindrop: the icons. */

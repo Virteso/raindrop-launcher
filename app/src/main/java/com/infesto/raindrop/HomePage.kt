@@ -1,10 +1,10 @@
 package com.infesto.raindrop
 
 import com.infesto.raindrop.ui.HomeConfig
+import com.infesto.raindrop.ui.HomeEdit
 import com.infesto.raindrop.ui.HomeSettingsScreen
 import com.infesto.raindrop.ui.HomeView
 import com.infesto.raindrop.ui.ItemCallbacks
-import com.infesto.raindrop.ui.PositionEdit
 import com.infesto.raindrop.ui.SettingsScreen
 import com.infesto.raindrop.ui.homeMenu
 
@@ -28,14 +28,14 @@ data class HomePosition(val anchorY: Int, val sideInset: Int) {
 	}
 }
 
-/** The home screen: the favorites (with clock and media), their position editing and the home menu. */
+/** The home screen: the favorites (with clock and media), editing them in place and the home menu. */
 class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 	val view = HomeView(activity, interactive = true).apply {
 		this.callbacks = callbacks
 		onBackgroundLongPress = { if (draft == null) showMenu() }
 	}
 
-	/** Non-null while editing the favorites position: the unsaved draft. */
+	/** Non-null while editing the favorites: the unsaved position draft. */
 	private var draft: HomePosition? = null
 
 	val isEditing get() = draft != null
@@ -64,10 +64,10 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 		)
 	}
 
-	/** Shows the position bar, starting from the saved position. */
+	/** Starts editing the favorites (position, order, removal), from the saved position. */
 	fun startEditing() = setDraft(savedPosition())
 
-	/** Leaves position editing without saving. */
+	/** Leaves editing; an unaccepted position is dropped (order and removals are saved right away). */
 	fun stopEditing() = setDraft(null)
 
 	private fun setDraft(position: HomePosition?) {
@@ -81,7 +81,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 		} else {
 			val saved = savedPosition()
 			view.setEdit(
-				PositionEdit(
+				HomeEdit(
 					onMoveBy = { dx, dy ->
 						draft?.let {
 							setDraft(it.movedBy(dx, dy, activity.look.style.mirrored, activity.screenWidth, activity.screenHeight))
@@ -92,7 +92,9 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 						setDraft(null)
 					},
 					// The draft starts at the saved position, so moved == differs from it
-					onReset = if (position != saved) ({ setDraft(saved) }) else null
+					onReset = if (position != saved) ({ setDraft(saved) }) else null,
+					onReorder = { activity.model.saveFavoritesOrder(it) },
+					onRemove = { activity.model.toggleFavorite(it) }
 				)
 			)
 			activity.layoutViews()

@@ -90,7 +90,7 @@ fun Ui.homeMenu(
 		menuItem(label, icon, 12) { dialog.dismiss(); action() }
 	dialog = sheet(
 		vertical(
-			item("Edit favorites position", R.drawable.ic_edit, onEditPosition),
+			item("Edit home screen", R.drawable.ic_edit, onEditPosition),
 			item("Home screen settings", R.drawable.ic_home, onHomeSettings),
 			item("Raindrop settings", R.drawable.ic_settings, onLauncherSettings)
 		)

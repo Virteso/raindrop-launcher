@@ -120,37 +120,37 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 			ui, "Raindrop Settings", scrollList(
 				ui, listOf(
 			ui.menuItem("Favorites", R.drawable.ic_star) {
-				activity.push(
+				activity.settings.push(
 					FavoritesScreen(
 						activity
 					)
 				)
 			},
 			ui.menuItem("Hidden Apps", R.drawable.ic_visibility_off) {
-				activity.push(
+				activity.settings.push(
 					HiddenAppsScreen(activity)
 				)
 			},
 			ui.menuItem(
 				"Theme",
 				R.drawable.ic_brush
-			) { activity.push(ThemeScreen(activity)) },
+			) { activity.settings.push(ThemeScreen(activity)) },
 			ui.menuItem("Alphabet", ui.textIcon("Abc")) {
-				activity.push(
+				activity.settings.push(
 					AlphabetScreen(
 						activity
 					)
 				)
 			},
-			ui.menuItem("Apps", R.drawable.ic_apps) { activity.push(AppsScreen(activity)) },
+			ui.menuItem("Apps", R.drawable.ic_apps) { activity.settings.push(AppsScreen(activity)) },
 			ui.menuItem("Clock", R.drawable.ic_schedule) {
-				activity.push(
+				activity.settings.push(
 					ClockScreen(
 						activity
 					)
 				)
 			},
-			ui.menuItem("Licenses", R.drawable.ic_info) { activity.push(LicensesScreen(activity)) }
+			ui.menuItem("Licenses", R.drawable.ic_info) { activity.settings.push(LicensesScreen(activity)) }
 		)))
 	}
 }
@@ -182,7 +182,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 			},
 			ui.switchRow("Show clock", showClock) { showClock = it; render() },
 			ui.menuItem("Clock style", R.drawable.ic_schedule) {
-				activity.push(
+				activity.settings.push(
 					ClockScreen(
 						activity
 					)
@@ -204,7 +204,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 			}
 		}
 		items += ui.menuItem("Reorder favorites", R.drawable.ic_star) {
-			activity.push(
+			activity.settings.push(
 				FavoritesScreen(activity)
 			)
 		}
@@ -216,7 +216,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 			render()
 		}, onAccept = {
 			model.setHomeOptions(showLabels, showIndex, showClock, showMedia)
-			activity.closeSettings()
+			activity.settings.close()
 		})
 		scaffold(ui, "Home Screen", scrollList(ui, items), bar)
 	}

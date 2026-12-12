@@ -215,7 +215,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		val folders = readFolders()
 		val apps = folders.firstOrNull { it.id == folderId }?.packageNames.orEmpty()
 		writeFolders(folders.filterNot { it.id == folderId })
-		putStringSet(HIDDEN, prefs.set(HIDDEN) - apps)
+		putStringSet(HIDDEN, prefs.set(HIDDEN) - apps.toSet())
 		putList(FAVORITES, prefs.list(FAVORITES) - folderId.toString())
 	}
 

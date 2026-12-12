@@ -63,7 +63,7 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 			render()
 		}, onAccept = {
 			model.setLook(style, theme)
-			activity.pop()
+			activity.settings.pop()
 		})
 		this.reset = reset
 		updatePreview()
@@ -84,7 +84,7 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 
 	protected abstract fun content(items: MutableList<View>)
 
-	/** By default a few rows of the real app list and a piece of the alphabet. */
+	/** By default, a few rows of the real app list and a piece of the alphabet. */
 	protected open fun preview(look: Look): View {
 		val frame = previewFrame(look)
 		val rows = ui.vertical()

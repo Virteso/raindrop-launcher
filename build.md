@@ -19,7 +19,7 @@ best to keep it outside the project.
 
 ### 2. Build
 
-The build has no signing config of its own; pass the key to Gradle and it signs the APK while
+The build has no signing config of its own; pass the key to Gradle, and it signs the APK while
 building:
 
 ```sh
@@ -59,7 +59,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 `-r` updates an installed copy and keeps its data (favorites, folders, theme, fonts). That only
-works if the installed copy was signed with the same key. Otherwise the install fails with
+works if the installed copy was signed with the same key. Otherwise, the installation fails with
 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, and the old copy has to be uninstalled first, which **deletes
 all launcher settings**. A debug build is signed with the debug key, so to replace one without
 losing data, sign the release with the debug key instead

@@ -105,7 +105,7 @@ fun hexToHsl(hex: String): FloatArray? {
 
 /**
  * The home screen wallpaper's main color as HSL, where a new theme color starts. Read from the
- * wallpaper itself, so it doesn't depend on the device applying Material You colors. Null before
+ * wallpaper itself, so it doesn't depend on the device applying Material You color. Null before
  * Android 8.1 or when the wallpaper reports no colors. Asks the system service: LauncherModel caches it.
  */
 fun wallpaperHsl(context: Context): FloatArray? {

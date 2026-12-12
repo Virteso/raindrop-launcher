@@ -32,7 +32,7 @@ fi
 
 # Check the signature with the newest build tools
 sdk=${ANDROID_HOME:-$(sed -n 's/^sdk\.dir=//p' local.properties)}
-apksigner=$(ls "$sdk"/build-tools/*/apksigner | sort -V | tail -n 1)
+apksigner=$(find "$sdk"/build-tools/*/apksigner | sort -V | tail -n 1)
 "$apksigner" verify "$apk"
 echo "Signed: $apk"
 

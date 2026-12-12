@@ -108,64 +108,6 @@ fun EditText.setCursorColor(color: Int) {
 	}
 }
 
-/**
- * A sheet or dialog drawn over the launcher in the activity's own window. Unlike a Dialog this
- * creates no window, so it opens without a slow first frame, and it slides/fades in on the render
- * thread without relayouts.
- */
-class Popup(
-	private val holder: View,
-	private val scrim: View,
-	private val content: View,
-	private val bottom: Boolean,
-	private val onDismiss: () -> Unit
-) {
-	var isShowing = true
-		private set
-
-	fun dismiss() {
-		if (!isShowing) return
-		isShowing = false
-		Popups.closed(this)
-		content.context.getSystemService(InputMethodManager::class.java)
-			.hideSoftInputFromWindow(holder.windowToken, 0)
-		holder.isEnabled = false
-		scrim.animate().alpha(0f).setDuration(EXIT_MS)
-		val out = content.animate().setDuration(EXIT_MS)
-		if (bottom) out.translationY(content.height.toFloat()) else out.alpha(0f)
-		out.withEndAction { (holder.parent as? ViewGroup)?.removeView(holder) }
-		onDismiss()
-	}
-
-	private companion object {
-		const val EXIT_MS = 150L
-	}
-}
-
-/** Open popups, so back closes the top one and they can all be closed (e.g. on the home button). */
-object Popups {
-	private val open = ArrayList<Popup>()
-
-	/** Called when a popup opens or closes. */
-	var onChange: () -> Unit = {}
-
-	val isOpen get() = open.isNotEmpty()
-
-	fun opened(popup: Popup) {
-		open += popup
-		onChange()
-	}
-
-	fun closed(popup: Popup) {
-		open -= popup
-		onChange()
-	}
-
-	fun dismissTop() = open.lastOrNull()?.dismiss()
-
-	fun dismissAll() = ArrayList(open).forEach { it.dismiss() }
-}
-
 /** A ScrollView no taller than [maxHeight] px. */
 @SuppressLint("ViewConstructor")
 class MaxHeightScrollView(context: Context, private val maxHeight: Int) : ScrollView(context) {

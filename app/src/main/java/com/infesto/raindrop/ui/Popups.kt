@@ -5,6 +5,7 @@ import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -19,6 +20,64 @@ import com.infesto.raindrop.data.models.LauncherItem
 /*
  * The launcher's menus and dialogs.
  */
+
+/**
+ * A sheet or dialog drawn over the launcher in the activity's own window. Unlike a Dialog this
+ * creates no window, so it opens without a slow first frame, and it slides/fades in on the render
+ * thread without relayouts.
+ */
+class Popup(
+	private val holder: View,
+	private val scrim: View,
+	private val content: View,
+	private val bottom: Boolean,
+	private val onDismiss: () -> Unit
+) {
+	var isShowing = true
+		private set
+
+	fun dismiss() {
+		if (!isShowing) return
+		isShowing = false
+		Popups.closed(this)
+		content.context.getSystemService(InputMethodManager::class.java)
+			.hideSoftInputFromWindow(holder.windowToken, 0)
+		holder.isEnabled = false
+		scrim.animate().alpha(0f).setDuration(EXIT_MS)
+		val out = content.animate().setDuration(EXIT_MS)
+		if (bottom) out.translationY(content.height.toFloat()) else out.alpha(0f)
+		out.withEndAction { (holder.parent as? ViewGroup)?.removeView(holder) }
+		onDismiss()
+	}
+
+	private companion object {
+		const val EXIT_MS = 150L
+	}
+}
+
+/** Open popups, so back closes the top one, and they can all be closed (e.g. on the home button). */
+object Popups {
+	private val open = ArrayList<Popup>()
+
+	/** Called when a popup opens or closes. */
+	var onChange: () -> Unit = {}
+
+	val isOpen get() = open.isNotEmpty()
+
+	fun opened(popup: Popup) {
+		open += popup
+		onChange()
+	}
+
+	fun closed(popup: Popup) {
+		open -= popup
+		onChange()
+	}
+
+	fun dismissTop() = open.lastOrNull()?.dismiss()
+
+	fun dismissAll() = ArrayList(open).forEach { it.dismiss() }
+}
 
 /** Shown when long-pressing empty space on the home screen. */
 fun Ui.homeMenu(
@@ -249,31 +308,28 @@ fun Ui.textField(value: String, hint: String) = EditText(context).apply {
 	setCursorColor(colors.primary)
 }
 
-fun Ui.defaultLauncherDialog(onSettings: () -> Unit) {
-	lateinit var dialog: Popup
-	val body = text(
-		"Raindrop Launcher is not currently set as your default home app. Would you like to set it now?",
-		14f, colors.onSurfaceVariant
-	).apply { setPadding(dp(24), 0, dp(24), 0) }
-	dialog = this.dialog(
-		"Set as Default Launcher", body,
-		textButton("Later") { dialog.dismiss() },
-		textButton("Settings") { dialog.dismiss(); onSettings() }
-	)
-}
+fun Ui.defaultLauncherDialog(onSettings: () -> Unit) = confirmDialog(
+	"Set as Default Launcher",
+	"Raindrop Launcher is not currently set as your default home app. Would you like to set it now?",
+	"Later", "Settings", onSettings
+)
 
 /** Explains why the media controls need notification access; [onAllow] turns them on and opens the system screen. */
-fun Ui.mediaAccessDialog(onAllow: () -> Unit) {
+fun Ui.mediaAccessDialog(onAllow: () -> Unit) = confirmDialog(
+	"Media Controls",
+	"Raindrop can show controls for music and other playing media on the home screen. Android only " +
+		"shares what's playing with apps that have notification access. Raindrop doesn't read or store " +
+		"your notifications.",
+	"Not now", "Allow", onAllow
+)
+
+/** A dialog with a [message] and two buttons: [cancel] just closes it, [confirm] closes it and runs [onConfirm]. */
+private fun Ui.confirmDialog(title: String, message: String, cancel: String, confirm: String, onConfirm: () -> Unit) {
 	lateinit var dialog: Popup
-	val body = text(
-		"Raindrop can show controls for music and other playing media on the home screen. Android only " +
-				"shares what's playing with apps that have notification access. Raindrop doesn't read or store " +
-				"your notifications.",
-		14f, colors.onSurfaceVariant
-	).apply { setPadding(dp(24), 0, dp(24), 0) }
+	val body = text(message, 14f, colors.onSurfaceVariant).apply { setPadding(dp(24), 0, dp(24), 0) }
 	dialog = this.dialog(
-		"Media Controls", body,
-		textButton("Not now") { dialog.dismiss() },
-		textButton("Allow") { dialog.dismiss(); onAllow() }
+		title, body,
+		textButton(cancel) { dialog.dismiss() },
+		textButton(confirm) { dialog.dismiss(); onConfirm() }
 	)
 }

@@ -45,28 +45,25 @@ abstract class Screen(protected val activity: MainActivity) {
 	/** Shown again after the screen above it closed, or the activity resumed. */
 	open fun onShown() = render()
 
+	/** Left (back, home, ...): saves the screen's changes, there's no accept button. */
+	open fun onLeave() {}
+
 	protected fun dp(value: Int) = activity.dp(value)
 	protected fun dpf(value: Float) = activity.dpf(value)
 
-	/** Title bar, [content] and an optional bottom bar, over the optional darkened background. */
-	protected fun scaffold(ui: Ui, title: String, content: View, bottomBar: View? = null) {
+	/** Title bar (back, title, optional [action]) and [content], over the optional darkened background. */
+	protected fun scaffold(ui: Ui, title: String, content: View, action: View? = null) {
 		val root = ui.vertical()
 		root.setBackgroundColor(ui.colors.listBackground)
 		background = root
-		root.addView(ui.text(title, 22f, singleLine = true).apply {
-			setPadding(dp(16), activity.insetTop + dp(18), dp(16), dp(18))
-		})
-		root.addView(
-			content,
-			LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-		)
-		if (bottomBar != null) root.addView(bottomBar)
-		else content.setPadding(
-			content.paddingLeft,
-			content.paddingTop,
-			content.paddingRight,
-			activity.insetBottom
-		)
+		val titleBar = ui.horizontal(
+			ui.iconButton(R.drawable.ic_arrow_back, "Back") { activity.settings.pop() },
+			ui.text(title, 22f, singleLine = true).apply { setPadding(dp(8), 0, dp(8), 0) }.weighted()
+		).apply { setPadding(dp(4), activity.insetTop + dp(8), dp(8), dp(8)) }
+		if (action != null) titleBar.addView(action)
+		root.addView(titleBar)
+		content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, activity.insetBottom)
+		root.addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 		view.removeAllViews()
 		view.addView(root)
 	}
@@ -85,24 +82,11 @@ abstract class Screen(protected val activity: MainActivity) {
 		}
 	}
 
-	/** Reset on the left (only once something changed), accept on the right. */
-	protected fun bottomBar(
-		ui: Ui,
-		changed: Boolean,
-		onReset: () -> Unit,
-		onAccept: () -> Unit
-	): Pair<View, View> {
-		val reset =
-			ui.iconButton(R.drawable.ic_refresh, "Reset changes", Ui.ButtonStyle.TONAL, onReset)
-		reset.visibility = if (changed) View.VISIBLE else View.INVISIBLE
-		val bar = ui.horizontal(
-			reset,
-			// 0 high: a plain View with WRAP_CONTENT would take all the height it's offered
-			View(activity).apply { layoutParams = LinearLayout.LayoutParams(0, 0, 1f) },
-			ui.iconButton(R.drawable.ic_check, "Accept", Ui.ButtonStyle.FILLED, onAccept)
-		).apply { setPadding(dp(24), dp(16), dp(24), dp(16) + activity.insetBottom) }
-		return bar to reset
-	}
+	/** For the title bar: undoes the unsaved changes, shown only once something [changed]. */
+	protected fun resetButton(ui: Ui, changed: Boolean, onReset: () -> Unit) =
+		ui.iconButton(R.drawable.ic_refresh, "Reset changes", onClick = onReset).apply {
+			visibility = if (changed) View.VISIBLE else View.INVISIBLE
+		}
 }
 
 /** Short text drawn in place of a 24dp icon. */
@@ -156,16 +140,21 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 }
 
 class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
-	// Drafts: shown in the preview, only saved when accepted. The position is edited on the home screen itself.
+	// Drafts: shown in the preview, saved when the screen is left. The position is edited on the home screen itself.
 	private var showLabels = model.showFavoriteLabels
 	private var showIndex = model.showHomeIndex
 	private var showClock = model.showHomeClock
 	private var showMedia = model.showHomeMedia
 
+	private val changed get() = showLabels != model.showFavoriteLabels || showIndex != model.showHomeIndex ||
+			showClock != model.showHomeClock || showMedia != model.showHomeMedia
+
+	override fun onLeave() {
+		if (changed) model.setHomeOptions(showLabels, showIndex, showClock, showMedia)
+	}
+
 	override fun render() {
 		val ui = activity.ui()
-		val changed = showLabels != model.showFavoriteLabels || showIndex != model.showHomeIndex ||
-				showClock != model.showHomeClock || showMedia != model.showHomeMedia
 		// Rechecked on every render, e.g. on return from the system settings where access is granted
 		val mediaAccess = hasMediaAccess(activity)
 		val items = ArrayList(
@@ -208,17 +197,14 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 				FavoritesScreen(activity)
 			)
 		}
-		val (bar, _) = bottomBar(ui, changed, onReset = {
+		val reset = resetButton(ui, changed) {
 			showLabels = model.showFavoriteLabels
 			showIndex = model.showHomeIndex
 			showClock = model.showHomeClock
 			showMedia = model.showHomeMedia
 			render()
-		}, onAccept = {
-			model.setHomeOptions(showLabels, showIndex, showClock, showMedia)
-			activity.settings.close()
-		})
-		scaffold(ui, "Home Screen", scrollList(ui, items), bar)
+		}
+		scaffold(ui, "Home Screen", scrollList(ui, items), reset)
 	}
 
 	/** The real home screen (favorites + alphabet) at full screen size, scaled down to 45% width. */

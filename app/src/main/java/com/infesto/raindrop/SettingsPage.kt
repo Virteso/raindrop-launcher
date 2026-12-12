@@ -39,6 +39,7 @@ class SettingsPage(private val activity: MainActivity, private val launcher: Vie
 	fun pop() {
 		val screen = screens.removeLastOrNull() ?: return
 		view.removeView(screen.view)
+		screen.onLeave()
 		val below = screens.lastOrNull()
 		if (below == null) {
 			launcher.visibility = View.VISIBLE
@@ -52,7 +53,9 @@ class SettingsPage(private val activity: MainActivity, private val launcher: Vie
 	}
 
 	fun close() {
+		val left = screens.reversed()
 		screens.clear()
+		left.forEach { it.onLeave() }
 		view.removeAllViews()
 		launcher.visibility = View.VISIBLE
 		hideKeyboard()

@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
 
 /*
  * Look settings, split into Theme, Alphabet, Apps and Clock screens. Each shows a live preview and
- * only saves its changes when accepted. The whole screen uses the draft theme.
+ * saves its changes when left (back or home). The whole screen uses the draft theme.
  */
 
 abstract class StyleScreen(activity: MainActivity, private val title: String) : Screen(activity) {
@@ -44,11 +44,15 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 	private val changed get() = style != model.listStyle || theme != model.theme
 
 	override fun onModelChanged() {
-		// An unedited draft follows outside changes (e.g. a new wallpaper color); otherwise accepting
+		// An unedited draft follows outside changes (e.g. a new wallpaper color); otherwise leaving
 		// would save the old wallpaper color as a chosen one
 		if (theme == savedTheme) theme = model.theme
 		savedTheme = model.theme
 		render()
+	}
+
+	override fun onLeave() {
+		if (changed) model.setLook(style, theme)
 	}
 
 	override fun render() {
@@ -57,17 +61,13 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 		(previewHolder.parent as? ViewGroup)?.removeView(previewHolder)
 		items += previewHolder
 		content(items)
-		val (bar, reset) = bottomBar(ui, changed, onReset = {
+		reset = resetButton(ui, changed) {
 			style = model.listStyle
 			theme = model.theme
 			render()
-		}, onAccept = {
-			model.setLook(style, theme)
-			activity.settings.pop()
-		})
-		this.reset = reset
+		}
 		updatePreview()
-		scaffold(ui, title, scrollList(ui, items), bar)
+		scaffold(ui, title, scrollList(ui, items), reset)
 	}
 
 	/** Redraws only the preview (cheap enough for every slider step). */

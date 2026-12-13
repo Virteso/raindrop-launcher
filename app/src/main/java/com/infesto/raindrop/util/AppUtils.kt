@@ -14,12 +14,12 @@ import android.provider.Settings
 import com.infesto.raindrop.data.models.AppInfo
 
 /**
- * Fetches all installed apps that have a launcher activity, sorted by label. With a [packageName],
- * only that app (an empty list if it has no launcher activity, e.g. after uninstalling).
+ * Fetches all installed apps that have a launcher activity, sorted by label, with icons [iconSize] px
+ * square. With a [packageName], only that app (an empty list if it has no launcher activity, e.g.
+ * after uninstalling).
  */
-fun getInstalledApps(context: Context, packageName: String? = null): List<AppInfo> {
+fun getInstalledApps(context: Context, iconSize: Int, packageName: String? = null): List<AppInfo> {
 	val pm = context.packageManager
-	val iconSize = (48 * context.resources.displayMetrics.density).toInt()
 	val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
 	return pm.queryIntentActivities(intent, 0).distinctBy { it.activityInfo.packageName }
 		.map {

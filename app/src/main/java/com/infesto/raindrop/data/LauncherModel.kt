@@ -17,6 +17,7 @@ import com.infesto.raindrop.util.getInstalledApps
 import com.infesto.raindrop.util.importFontFile
 import com.infesto.raindrop.util.listFontFiles
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /** Maximum length of custom app names and folder names. */
 const val MAX_NAME_LENGTH = 30
@@ -196,8 +197,9 @@ class LauncherModel private constructor(private val context: Context) {
 	/** Reloads all apps, or with a [packageName] only that one (installed, changed or uninstalled). */
 	fun refreshApps(packageName: String? = null) {
 		// Loading labels and icons for every app is slow: keep it off the main thread
+		val iconSize = iconSize(listStyle)
 		worker.execute {
-			val loaded = getInstalledApps(context, packageName)
+			val loaded = getInstalledApps(context, iconSize, packageName)
 			main.post {
 				// Merged here rather than on the worker, so it builds on the latest list
 				installedApps = if (packageName == null) loaded
@@ -293,10 +295,22 @@ class LauncherModel private constructor(private val context: Context) {
 		repository.setShowHomeMedia(showMedia)
 	}
 
-	fun setLook(style: ListStyle, theme: ThemeSettings) = batch {
-		repository.setListStyle(style)
-		repository.setTheme(theme, wallpaperColor)
+	fun setLook(style: ListStyle, theme: ThemeSettings) {
+		val resized = iconSize(style) != iconSize(listStyle)
+		batch {
+			repository.setListStyle(style)
+			repository.setTheme(theme, wallpaperColor)
+		}
+		// Redrawn at the new size: shown until then, scaled
+		if (resized) refreshApps()
 	}
+
+	/**
+	 * Icon bitmap size in px: as drawn in the rows (32dp times the app scale), so no memory goes to
+	 * pixels that are scaled away. Never under 32dp, the size of the fixed icons (folder picker).
+	 */
+	private fun iconSize(style: ListStyle) =
+		(32 * maxOf(style.appScale, 1f) * context.resources.displayMetrics.density).roundToInt()
 
 	fun saveColor(hex: String) {
 		val colors = repository.savedColors()

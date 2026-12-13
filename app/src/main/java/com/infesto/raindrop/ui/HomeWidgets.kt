@@ -41,6 +41,7 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 	private val time = TextView(context).apply { includeFontPadding = false }
 	private val date = TextView(context).apply { includeFontPadding = false }
 	private var look: Look? = null
+	private var listening = false
 
 	private val receiver = object : BroadcastReceiver() {
 		override fun onReceive(context: Context, intent: Intent) = update()
@@ -82,20 +83,30 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 		}
 	}
 
-	override fun onAttachedToWindow() {
-		super.onAttachedToWindow()
-		val filter = IntentFilter().apply {
-			addAction(Intent.ACTION_TIME_TICK)
-			addAction(Intent.ACTION_TIME_CHANGED)
-			addAction(Intent.ACTION_TIMEZONE_CHANGED)
-		}
-		context.registerReceiver(receiver, filter)
-		update()
+	override fun onVisibilityAggregated(isVisible: Boolean) {
+		super.onVisibilityAggregated(isVisible)
+		listen(isVisible)
 	}
 
 	override fun onDetachedFromWindow() {
 		super.onDetachedFromWindow()
-		context.unregisterReceiver(receiver)
+		listen(false)
+	}
+
+	private fun listen(on: Boolean) {
+		if (on == listening) return
+		listening = on
+		if (on) {
+			val filter = IntentFilter().apply {
+				addAction(Intent.ACTION_TIME_TICK)
+				addAction(Intent.ACTION_TIME_CHANGED)
+				addAction(Intent.ACTION_TIMEZONE_CHANGED)
+			}
+			context.registerReceiver(receiver, filter)
+			update()
+		} else {
+			context.unregisterReceiver(receiver)
+		}
 	}
 }
 

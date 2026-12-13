@@ -251,6 +251,8 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		placeEditBars()
 	}
 
+	override fun hasOverlappingRendering() = false
+
 	override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
 		super.onLayout(changed, left, top, right, bottom)
 		placeEditBars()

@@ -152,6 +152,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		clipToPadding = false
 		cacheColorHint = Color.TRANSPARENT
 		isVerticalFadingEdgeEnabled = withHeaders
+		overScrollMode = OVER_SCROLL_NEVER
 		setAdapter(adapter)
 		setOnScrollListener(object : OnScrollListener {
 			override fun onScrollStateChanged(view: AbsListView, scrollState: Int) {
@@ -183,8 +184,8 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		}
 	}
 
-	// The list reports how far a drag goes past its edges (it shows an edge glow instead of moving):
-	// pulling down past the top is negative
+	// The list reports how far a drag goes past its edges (it doesn't move): pulling down past the top
+	// is negative
 	override fun overScrollBy(
 		deltaX: Int, deltaY: Int, scrollX: Int, scrollY: Int, scrollRangeX: Int, scrollRangeY: Int,
 		maxOverScrollX: Int, maxOverScrollY: Int, isTouchEvent: Boolean
@@ -202,6 +203,8 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 			maxOverScrollX, maxOverScrollY, isTouchEvent
 		)
 	}
+
+	override fun hasOverlappingRendering() = false
 
 	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
 		super.onSizeChanged(w, h, oldw, oldh)

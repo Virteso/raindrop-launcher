@@ -72,6 +72,7 @@ abstract class Screen(protected val activity: MainActivity) {
 		return ScrollView(activity).apply {
 			clipToPadding = false
 			isVerticalScrollBarEnabled = false
+			overScrollMode = View.OVER_SCROLL_NEVER
 			addView(column)
 			scrollView = this
 			post { scrollTo(0, oldScroll) }

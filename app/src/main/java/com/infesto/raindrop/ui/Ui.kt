@@ -105,9 +105,13 @@ fun EditText.setCursorColor(color: Int) {
 	textCursorDrawable = roundRect(color, 0f).apply { setSize(context.dp(2), 0) }
 }
 
-/** A ScrollView no taller than [maxHeight] px. */
+/** A ScrollView no taller than [maxHeight] px. No stretch at the ends (see [Screen.scrollList]). */
 @SuppressLint("ViewConstructor")
 class MaxHeightScrollView(context: Context, private val maxHeight: Int) : ScrollView(context) {
+	init {
+		overScrollMode = OVER_SCROLL_NEVER
+	}
+
 	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
 		val size = MeasureSpec.getSize(heightMeasureSpec)
 		val limit = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) maxHeight
@@ -371,7 +375,9 @@ class Ui(val context: Context, val colors: Colors) {
 		onDismiss: () -> Unit = {}
 	): Popup {
 		val holder = FrameLayout(context)
-		val scrim = View(context).apply {
+		val scrim = object : View(context) {
+			override fun hasOverlappingRendering() = false
+		}.apply {
 			setBackgroundColor(withAlpha(Color.BLACK, 0.5f))
 			alpha = 0f
 		}

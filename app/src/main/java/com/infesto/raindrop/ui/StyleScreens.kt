@@ -59,7 +59,6 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 		ui = Ui(activity, colorsFor(theme))
 		val items = ArrayList<View>()
 		(previewHolder.parent as? ViewGroup)?.removeView(previewHolder)
-		items += previewHolder
 		content(items)
 		reset = resetButton(ui, changed) {
 			style = model.listStyle
@@ -67,7 +66,7 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 			render()
 		}
 		updatePreview()
-		scaffold(ui, title, scrollList(ui, items), reset)
+		scaffold(ui, title, scrollList(ui, items), reset, previewHolder)
 	}
 
 	/** Redraws only the preview (cheap enough for every slider step). */
@@ -464,4 +463,3 @@ class ClockScreen(activity: MainActivity) : StyleScreen(activity, "Clock") {
 		}
 	}
 }
-

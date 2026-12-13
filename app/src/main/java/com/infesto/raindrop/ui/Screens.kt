@@ -47,8 +47,11 @@ abstract class Screen(protected val activity: MainActivity) {
 	protected fun dp(value: Int) = activity.dp(value)
 	protected fun dpf(value: Float) = activity.dpf(value)
 
-	/** Title bar (back, title, optional [action]) and [content], over the optional darkened background. */
-	protected fun scaffold(ui: Ui, title: String, content: View, action: View? = null) {
+	/**
+	 * Title bar (back, title, optional [action]), the optional [header] that stays put (e.g. a
+	 * preview) and [content], over the optional darkened background.
+	 */
+	protected fun scaffold(ui: Ui, title: String, content: View, action: View? = null, header: View? = null) {
 		val root = ui.vertical()
 		root.setBackgroundColor(ui.colors.listBackground)
 		background = root
@@ -58,6 +61,7 @@ abstract class Screen(protected val activity: MainActivity) {
 		).apply { setPadding(dp(4), activity.insetTop + dp(8), dp(8), dp(8)) }
 		if (action != null) titleBar.addView(action)
 		root.addView(titleBar)
+		if (header != null) root.addView(header)
 		content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, activity.insetBottom)
 		root.addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 		view.removeAllViews()

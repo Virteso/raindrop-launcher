@@ -139,6 +139,13 @@ class MainActivity : Activity() {
 	override fun onStart() {
 		super.onStart()
 		wasJustStarted = true
+		home.appWidgets.startListening()
+	}
+
+	override fun onStop() {
+		super.onStop()
+		home.stopResizing()
+		home.appWidgets.stopListening()
 	}
 
 	override fun onResume() {
@@ -186,6 +193,8 @@ class MainActivity : Activity() {
 			it.visibility = View.INVISIBLE
 		}
 		launcher.addView(appList.sideIndex, fill())
+		// On the home screen, presses on a widget reach it (its long press, its resize handles)
+		appList.sideIndex.passesThrough = { x, y -> state == LauncherState.MAIN && home.view.isWidgetAt(x, y) }
 		launcher.addView(search.box)
 
 		root.addView(launcher)
@@ -252,7 +261,10 @@ class MainActivity : Activity() {
 		val wasSearch = state == LauncherState.SEARCH
 		state = newState
 		// Leaving the home screen (e.g. home button -> search) cancels position editing
-		if (newState != LauncherState.MAIN) home.stopEditing()
+		if (newState != LauncherState.MAIN) {
+			home.stopEditing()
+			home.stopResizing()
+		}
 		// Leaving the app list ends managing it
 		if (newState != LauncherState.ALL_APPS) appList.stopManaging()
 		if (wasSearch) search.close()
@@ -271,7 +283,7 @@ class MainActivity : Activity() {
 		show(appList.list, shown == LauncherState.ALL_APPS, instant)
 		show(home.view, shown == LauncherState.MAIN, instant)
 		appList.showIndex(
-			visible = !home.isEditing && (state == LauncherState.MAIN || state == LauncherState.ALL_APPS),
+			visible = !home.isEditing && !home.isResizing && (state == LauncherState.MAIN || state == LauncherState.ALL_APPS),
 			lettersVisible = model.showHomeIndex || state != LauncherState.MAIN
 		)
 	}
@@ -326,6 +338,7 @@ class MainActivity : Activity() {
 
 	override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
 		super.onActivityResult(requestCode, resultCode, data)
+		if (home.appWidgets.onActivityResult(requestCode, resultCode)) return
 		if (requestCode == REQUEST_FONT && resultCode == RESULT_OK) data?.data?.let { fontPicked?.invoke(it) }
 		fontPicked = null
 	}
@@ -333,12 +346,14 @@ class MainActivity : Activity() {
 	// --- Back and home ---
 
 	private fun canGoBack() =
-		Popups.isOpen || settings.isOpen || state != LauncherState.MAIN || home.isEditing || appList.isManaging
+		Popups.isOpen || settings.isOpen || state != LauncherState.MAIN || home.isEditing || home.isResizing ||
+			appList.isManaging
 
 	private fun goBack() {
 		when {
 			Popups.isOpen -> Popups.dismissTop()
 			settings.isOpen -> settings.pop()
+			home.isResizing -> home.stopResizing()
 			home.isEditing -> home.stopEditing()
 			appList.isManaging -> appList.stopManaging()
 			else -> setState(LauncherState.MAIN)

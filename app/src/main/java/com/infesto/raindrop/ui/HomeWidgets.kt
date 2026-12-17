@@ -1,12 +1,20 @@
 package com.infesto.raindrop.ui
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.appwidget.AppWidgetHostView
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -18,14 +26,28 @@ import android.text.TextUtils
 import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.View.OnLayoutChangeListener
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RemoteViews
 import android.widget.TextView
+import com.infesto.raindrop.R
 import com.infesto.raindrop.data.models.DateStyle
 import com.infesto.raindrop.util.hasMediaAccess
 import com.infesto.raindrop.util.mediaListenerComponent
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 
 fun DateStyle.format(date: Date, locale: Locale): String {
 	val pattern = if (localized) DateFormat.getBestDateTimePattern(locale, pattern) else pattern
@@ -193,9 +215,14 @@ class MediaView(context: Context) : LinearLayout(context) {
 		view.scaleType = ImageView.ScaleType.CENTER
 		view.background = circleRipple()
 		view.setOnClickListener { watcher.controller?.let(action) }
+		// A long press edits the whole card, as anywhere else on it
+		view.setOnLongClickListener { performLongClick() }
 		buttons += view
 		addView(view, lp(context.dp(48), context.dp(48)))
 	}
+
+	/** The narrowest it can be with all its buttons (and a bit of the title) showing. */
+	val minimumContentWidth get() = paddingLeft + paddingRight + context.dp(48 + 12 + 3 * 48 + 48)
 
 	fun setLook(look: Look) {
 		val colors = look.colors
@@ -313,5 +340,694 @@ private class MediaWatcher(private val context: Context, private val onChange: (
 		PlaybackState.STATE_SKIPPING_TO_PREVIOUS -> true
 
 		else -> false
+	}
+}
+
+/**
+ * The home screen's widget section: one widget at a time, switched by dragging sideways (mirrored
+ * right-to-left), a whole screen width apart; a dot per widget shows below when there's more than
+ * one. Widgets that are GONE (e.g. media with nothing playing) are skipped. Each
+ * widget sits at its own [WidgetPlace] (by default the full width, just above [anchor]); the pager
+ * reaches down to [anchor] or below its lowest widget, so the favorites below don't move while
+ * switching.
+ */
+class WidgetPager(context: Context) : FrameLayout(context) {
+	var dotColor = Color.WHITE
+		set(value) {
+			field = value
+			invalidate()
+		}
+
+	/** Shown whenever it appears (the media controls once something plays). */
+	var preferred: View? = null
+
+	/** Where the favorites start, px from the pager's top: at least this tall. */
+	var anchor = 0
+		set(value) {
+			if (field != value) {
+				field = value
+				requestLayout()
+			}
+		}
+
+	/**
+	 * Where the favorites' column starts and ends within the pager, which spans the whole screen
+	 * width: widgets sit in that column unless they were placed elsewhere.
+	 */
+	var insetStart = 0
+	var insetEnd = 0
+
+	/** The width a widget can take at most: the whole section. */
+	var slotWidth = 0
+		private set
+
+	/** Widgets the user placed; the rest are at their default place. */
+	private val places = HashMap<View, WidgetPlace>()
+
+	/** Where each widget was laid out at the last measure. */
+	private val laidOut = HashMap<View, WidgetPlace>()
+
+	/** The widget being shown. */
+	val current get() = pages.getOrNull(Math.round(position))
+
+	/** The shown widget's index in [pages]; fractional while dragging or settling. */
+	private var position = 0f
+	private var pages: List<View> = emptyList()
+
+	/** To show at the next layout (one just added). */
+	private var toShow: View? = null
+	private var startX = 0f
+	private var startY = 0f
+	private var lastX = 0f
+	private var dragging = false
+	private val slop = ViewConfiguration.get(context).scaledTouchSlop
+	private val minFling = ViewConfiguration.get(context).scaledMinimumFlingVelocity
+	private var velocity: VelocityTracker? = null
+	private var settling: ValueAnimator? = null
+	private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+	private val dotSpace = context.dp(16)
+
+	/** +1, or -1 when mirrored: the next widget comes from the left. */
+	private val direction get() = if (layoutDirection == LAYOUT_DIRECTION_RTL) -1 else 1
+	private val last get() = (pages.size - 1).coerceAtLeast(0).toFloat()
+
+	/** Puts [view] (one of the widgets) at [place]; null puts it back at its default place. */
+	fun setPlace(view: View, place: WidgetPlace?) {
+		if (place == null) places.remove(view) else places[view] = place
+		requestLayout()
+	}
+
+	/** Whether [view] was put at a place of its own (else it's at its default place). */
+	fun isPlaced(view: View) = view in places
+
+	/** Where [view] is laid out (its default place unless it was placed), once measured. */
+	fun placeOf(view: View): WidgetPlace? = laidOut[view]
+
+	/** Shows [view] (one of the widgets) once it's laid out. */
+	fun show(view: View) {
+		toShow = view
+		requestLayout()
+	}
+
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+		val visible = (0 until childCount).map(::getChildAt).filter { it.visibility != GONE }
+		if (visible != pages) {
+			val shown = current
+			val appeared = preferred?.takeIf { it in visible && it !in pages }
+			pages = visible
+			position = pages.indexOf(appeared ?: shown).coerceAtLeast(0).toFloat()
+		}
+		toShow?.let {
+			val index = pages.indexOf(it)
+			if (index >= 0) {
+				settling?.cancel()
+				position = index.toFloat()
+				toShow = null
+			}
+		}
+		val width = MeasureSpec.getSize(widthMeasureSpec)
+		val inner = width - paddingLeft - paddingRight
+		slotWidth = inner
+		// By default in the favorites' column
+		val column = inner - insetStart - insetEnd
+		val below = paddingBottom + if (pages.size > 1) dotSpace else 0
+		laidOut.keys.retainAll(pages.toSet())
+		var bottom = 0
+		pages.forEach {
+			val p = it.layoutParams as MarginLayoutParams
+			val place = places[it]
+			val w = (place?.width ?: (column - p.leftMargin - p.rightMargin)).coerceIn(1, maxOf(1, slotWidth))
+			val heightSpec = when {
+				place != null -> MeasureSpec.makeMeasureSpec(place.height, MeasureSpec.EXACTLY)
+				p.height >= 0 -> MeasureSpec.makeMeasureSpec(p.height, MeasureSpec.EXACTLY)
+				else -> MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+			}
+			it.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightSpec)
+			val h = it.measuredHeight
+			// By default just above the favorites, as before widgets could be placed
+			val x = (place?.x ?: (insetStart + p.marginStart)).coerceIn(0, maxOf(0, slotWidth - w))
+			val y = maxOf(0, place?.y ?: (anchor - below - h - p.bottomMargin))
+			laidOut[it] = WidgetPlace(x, y, w, h)
+			bottom = maxOf(bottom, y + h)
+		}
+		val height = maxOf(anchor, paddingTop + bottom + below)
+		setMeasuredDimension(width, resolveSize(height, heightMeasureSpec))
+	}
+
+	override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+		val rtl = direction < 0
+		pages.forEach {
+			val place = laidOut[it] ?: return@forEach
+			val x = if (rtl) right - left - paddingRight - place.x - place.width else paddingLeft + place.x
+			val y = paddingTop + place.y
+			it.layout(x, y, x + place.width, y + place.height)
+		}
+		if (!dragging && settling?.isRunning != true) position = Math.round(position.coerceIn(0f, last)).toFloat()
+		place()
+	}
+
+	private fun place() {
+		pages.forEachIndexed { i, page -> page.translationX = (i - position) * width * direction }
+		invalidate()
+	}
+	override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+		if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+			velocity?.clear()
+			if (velocity == null) velocity = VelocityTracker.obtain()
+		}
+		velocity?.addMovement(event)
+		return super.dispatchTouchEvent(event)
+	}
+
+	override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+		if (pages.size < 2) return false
+		when (event.actionMasked) {
+			MotionEvent.ACTION_DOWN -> {
+				down(event)
+				// Catching a settling widget continues the drag
+				if (settling?.isRunning == true) {
+					settling?.cancel()
+					startDrag()
+				}
+			}
+
+			MotionEvent.ACTION_MOVE -> if (!dragging && isSideways(event)) startDrag()
+		}
+		return dragging
+	}
+
+	override fun onTouchEvent(event: MotionEvent): Boolean {
+		if (pages.size < 2) return super.onTouchEvent(event)
+		when (event.actionMasked) {
+			// Only reached when no widget took the press (empty space)
+			MotionEvent.ACTION_DOWN -> down(event)
+			MotionEvent.ACTION_MOVE -> {
+				if (!dragging && isSideways(event)) startDrag()
+				if (dragging && width > 0) {
+					position = (position - (event.x - lastX) / width * direction).coerceIn(0f, last)
+					lastX = event.x
+					place()
+					return true
+				}
+			}
+
+			MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
+				dragging = false
+				settle()
+				return true
+			}
+		}
+		// Long press on empty space; always true so the drag's moves arrive here
+		super.onTouchEvent(event)
+		return true
+	}
+
+	private fun down(event: MotionEvent) {
+		startX = event.x
+		startY = event.y
+		lastX = event.x
+	}
+
+	private fun isSideways(event: MotionEvent): Boolean {
+		val dx = abs(event.x - startX)
+		return dx > slop && dx > abs(event.y - startY)
+	}
+
+	private fun startDrag() {
+		dragging = true
+		parent?.requestDisallowInterceptTouchEvent(true)
+		isPressed = false
+		cancelLongPress()
+	}
+
+	/** Snaps to the nearest widget, or the next one in the direction of a fling. */
+	private fun settle() {
+		val tracker = velocity
+		tracker?.computeCurrentVelocity(1000)
+		// Positive: towards the next widget
+		val speed = -(tracker?.xVelocity ?: 0f) * direction
+		val target = when {
+			speed > minFling -> ceil(position)
+			speed < -minFling -> floor(position)
+			else -> Math.round(position).toFloat()
+		}.coerceIn(0f, last)
+		settling = ValueAnimator.ofFloat(position, target).apply {
+			duration = 200
+			interpolator = DecelerateInterpolator()
+			addUpdateListener {
+				position = it.animatedValue as Float
+				place()
+			}
+			start()
+		}
+	}
+
+	override fun dispatchDraw(canvas: Canvas) {
+		super.dispatchDraw(canvas)
+		if (pages.size < 2) return
+		val radius = context.dpf(3.5f)
+		val edge = context.dpf(1f)
+		val gap = context.dpf(14f)
+		val y = height - paddingBottom - dotSpace / 2f
+		val current = Math.round(position)
+		// Below the favorites' column
+		val column = width - paddingLeft - paddingRight - insetStart - insetEnd
+		val center = if (direction < 0) width - paddingRight - insetStart - column / 2f else paddingLeft + insetStart + column / 2f
+		for (i in pages.indices) {
+			val x = center + (i - (pages.size - 1) / 2f) * gap * direction
+			// A dark edge, so the dots show on light wallpapers too
+			paint.color = withAlpha(Color.BLACK, if (i == current) 0.5f else 0.25f)
+			canvas.drawCircle(x, y, radius + edge, paint)
+			paint.color = withAlpha(dotColor, if (i == current) 1f else 0.5f)
+			canvas.drawCircle(x, y, radius, paint)
+		}
+	}
+
+	override fun onDetachedFromWindow() {
+		super.onDetachedFromWindow()
+		settling?.cancel()
+		velocity?.recycle()
+		velocity = null
+	}
+}
+
+/**
+ * A widget from another app. Tells the widget the size it's shown at (not while it's being
+ * resized: only the final size). A long press anywhere on it goes to [onLongPress], unless the view
+ * under the finger handles long presses itself; its buttons don't fire then.
+ */
+class WidgetHostView(context: Context) : AppWidgetHostView(context) {
+	var onLongPress: () -> Unit = {}
+
+	/** Called when its app sends what it draws. */
+	var onUpdated: (() -> Unit)? = null
+
+	/** The layout its app last sent: apps switch layouts at the sizes that change the widget. */
+	var layoutId = 0
+		private set
+
+	override fun updateAppWidget(remoteViews: RemoteViews?) {
+		super.updateAppWidget(remoteViews)
+		if (remoteViews != null) layoutId = remoteViews.layoutId
+		onUpdated?.invoke()
+	}
+
+	/** While set, size changes aren't passed on to the widget (see [WidgetEditor]). */
+	var resizing = false
+		set(value) {
+			field = value
+			if (!value) reportSize()
+		}
+
+	private val slop = ViewConfiguration.get(context).scaledTouchSlop
+	private var downX = 0f
+	private var downY = 0f
+
+	/** The long press fired: the rest of the gesture is taken from the widget. */
+	private var taken = false
+	private val checkLongPress = Runnable {
+		if (pressTarget(this, downX, downY)?.isLongClickable == true) return@Runnable
+		taken = true
+		parent?.requestDisallowInterceptTouchEvent(true)
+		performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+		onLongPress()
+	}
+
+	override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+		when (event.actionMasked) {
+			MotionEvent.ACTION_DOWN -> {
+				taken = false
+				downX = event.x
+				downY = event.y
+				postDelayed(checkLongPress, ViewConfiguration.getLongPressTimeout().toLong())
+			}
+
+			MotionEvent.ACTION_MOVE ->
+				if (abs(event.x - downX) > slop || abs(event.y - downY) > slop) removeCallbacks(checkLongPress)
+
+			MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN ->
+				removeCallbacks(checkLongPress)
+		}
+		return super.dispatchTouchEvent(event)
+	}
+
+	// The widget's view gets a cancel instead of the release, so the tap doesn't fire too
+	override fun onInterceptTouchEvent(event: MotionEvent) = taken || super.onInterceptTouchEvent(event)
+
+	// Takes presses on its empty parts too, so their release reaches it (the long press stays its
+	// own); a sideways drag is still taken by the widget pager
+	override fun onTouchEvent(event: MotionEvent): Boolean {
+		super.onTouchEvent(event)
+		return true
+	}
+
+	/** The innermost visible view at ([x], [y]) in [view] that takes presses, or null. */
+	private fun pressTarget(view: View, x: Float, y: Float): View? {
+		if (view is ViewGroup) for (i in view.childCount - 1 downTo 0) {
+			val child = view.getChildAt(i)
+			if (child.visibility != VISIBLE) continue
+			val cx = x + view.scrollX - child.left - child.translationX
+			val cy = y + view.scrollY - child.top - child.translationY
+			if (cx >= 0 && cy >= 0 && cx < child.width && cy < child.height) {
+				pressTarget(child, cx, cy)?.let { return it }
+			}
+		}
+		return if (view.isClickable || view.isLongClickable) view else null
+	}
+
+	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+		super.onSizeChanged(w, h, oldw, oldh)
+		if (!resizing) reportSize()
+	}
+
+	@Suppress("DEPRECATION") // The newer list-of-sizes form needs API 31
+	private fun reportSize() {
+		// The whole view's size: this takes the widget's padding off itself
+		val density = resources.displayMetrics.density
+		val width = (width / density).toInt()
+		val height = (height / density).toInt()
+		// Hidden or not laid out yet: a zero size crashes some widgets (VLC), keep the last one
+		if (width > 0 && height > 0) updateAppWidgetSize(null, width, height, width, height)
+	}
+}
+
+/** How long a widget's app gets to redraw it at its new size before it's fitted to what it draws. */
+private const val FIT_WAIT = 700L
+
+/** Where a home widget sits in the widget section and its size, in px (x from the start edge). */
+class WidgetPlace(val x: Int, val y: Int, val width: Int, val height: Int)
+
+/**
+ * Moving and resizing one widget, over the whole home screen: an outline around it with a handle on
+ * each corner and edge. Dragging a corner moves its two edges, an edge moves that edge, the widget
+ * moves it. Sizes step between the ones that change the widget (see [stop]); after a resize the
+ * outline shrinks to what the widget draws. A tap beside it or [finish] (back, leaving) keeps the
+ * change; reset puts it at its default place, remove takes it off the home screen. [limits]: min
+ * and max width, min and max height, then its padding across and down, in px; its bottom stays
+ * above [maxBottom] (px from the pager's top).
+ */
+class WidgetEditor(context: Context) : FrameLayout(context) {
+	/** The widget being edited, if any. */
+	var target: View? = null
+		private set
+	var colors: Colors? = null
+		set(value) {
+			field = value
+			if (value != null) buildButtons(value)
+		}
+	private var color = Color.WHITE
+	private val buttons = LinearLayout(context)
+	private var pager: WidgetPager? = null
+	private var limits = IntArray(6)
+	private var maxBottom = 0
+	private var onDone: (WidgetPlace?) -> Unit = {}
+	private var onRemove: () -> Unit = {}
+
+	/** Where it was before it was fitted, and its app's layout then: the fit is undone if that changes. */
+	private var beforeFit: WidgetPlace? = null
+	private var fitLayout = 0
+	private val fit = Runnable { fitToContent() }
+	private val redrawn: () -> Unit = {
+		val view = target as? WidgetHostView
+		val before = beforeFit
+		if (view != null && before != null && view.layoutId != fitLayout) {
+			beforeFit = null
+			pager?.setPlace(view, before)
+		}
+	}
+
+	private val slop = ViewConfiguration.get(context).scaledTouchSlop
+	private val grab = context.dp(24)
+	private var downX = 0f
+	private var downY = 0f
+	private var from: WidgetPlace? = null
+	private var moving = false
+	private var startEdge = false
+	private var endEdge = false
+	private var topEdge = false
+	private var bottomEdge = false
+	private var dragging = false
+	private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+	private val bounds = RectF()
+	private val location = IntArray(2)
+	private val origin = IntArray(2)
+	private val follow = OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> invalidate() }
+
+	init {
+		visibility = GONE
+		setWillNotDraw(false)
+		addView(buttons, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+	}
+
+	private fun buildButtons(colors: Colors) {
+		color = colors.primary
+		buttons.removeAllViews()
+		val ui = Ui(context, colors)
+		buttons.addView(ui.iconButton(R.drawable.ic_refresh, "Reset widget place", Ui.ButtonStyle.TONAL) {
+			target?.let { pager?.setPlace(it, null) }
+			finish()
+		}, LinearLayout.LayoutParams(context.dp(48), context.dp(48)).apply { marginEnd = context.dp(12) })
+		buttons.addView(ui.iconButton(R.drawable.ic_delete, "Remove widget", Ui.ButtonStyle.TONAL) {
+			if (target != null) {
+				finish(keep = false)
+				onRemove()
+			}
+		}, LinearLayout.LayoutParams(context.dp(48), context.dp(48)))
+	}
+
+	/**
+	 * Starts editing [view], one of [pager]'s widgets; [onDone] gets where it ends up (null: its
+	 * default place), [onRemove] is for the remove button.
+	 */
+	fun start(
+		view: View,
+		pager: WidgetPager,
+		limits: IntArray,
+		maxBottom: Int,
+		onDone: (WidgetPlace?) -> Unit,
+		onRemove: () -> Unit
+	) {
+		finish()
+		target = view
+		this.pager = pager
+		this.limits = limits
+		this.maxBottom = maxBottom
+		this.onDone = onDone
+		this.onRemove = onRemove
+		view.addOnLayoutChangeListener(follow)
+		(view as? WidgetHostView)?.onUpdated = redrawn
+		visibility = VISIBLE
+		invalidate()
+	}
+
+	/** Ends editing, if it's on, keeping where the widget is ([keep]) or not (it's being removed). */
+	fun finish(keep: Boolean = true) {
+		val view = target ?: return
+		target = null
+		visibility = GONE
+		beforeFit = null
+		removeCallbacks(fit)
+		view.removeOnLayoutChangeListener(follow)
+		(view as? WidgetHostView)?.apply {
+			onUpdated = null
+			resizing = false
+		}
+		val pager = pager ?: return
+		if (keep) onDone(if (pager.isPlaced(view)) pager.placeOf(view) else null)
+	}
+
+	@SuppressLint("ClickableViewAccessibility")
+	override fun onTouchEvent(event: MotionEvent): Boolean {
+		val view = target ?: return false
+		val pager = pager ?: return false
+		when (event.actionMasked) {
+			MotionEvent.ACTION_DOWN -> {
+				downX = event.x
+				downY = event.y
+				dragging = false
+				from = pager.placeOf(view)
+				updateBounds(view)
+				val inX = event.x > bounds.left - grab && event.x < bounds.right + grab
+				val inY = event.y > bounds.top - grab && event.y < bounds.bottom + grab
+				val nearLeft = abs(event.x - bounds.left) < grab && inY
+				val nearRight = abs(event.x - bounds.right) < grab && inY
+				val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+				startEdge = if (rtl) nearRight else nearLeft
+				endEdge = if (rtl) nearLeft else nearRight
+				topEdge = abs(event.y - bounds.top) < grab && inX
+				bottomEdge = abs(event.y - bounds.bottom) < grab && inX
+				moving = !startEdge && !endEdge && !topEdge && !bottomEdge && bounds.contains(event.x, event.y)
+			}
+
+			MotionEvent.ACTION_MOVE -> {
+				if (!dragging && (abs(event.x - downX) > slop || abs(event.y - downY) > slop)) {
+					dragging = true
+					beforeFit = null
+					removeCallbacks(fit)
+					// Redrawn at the new size only when the drag ends
+					(view as? WidgetHostView)?.resizing = true
+				}
+				val start = from
+				val now = pager.placeOf(view)
+				if (dragging && start != null && now != null) {
+					val next = dragged(start, event, pager)
+					if (next.width != now.width || next.height != now.height) {
+						performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+					}
+					pager.setPlace(view, next)
+				}
+			}
+
+			MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
+				dragging = false
+				(view as? WidgetHostView)?.resizing = false
+				if (!moving) postDelayed(fit, FIT_WAIT)
+			} else if (event.actionMasked == MotionEvent.ACTION_UP && !bounds.contains(event.x, event.y)) {
+				// A tap beside it accepts
+				finish()
+			}
+		}
+		return true
+	}
+
+	/** [start] moved or resized by the drag in [event]: each dragged edge moves, the opposite one stays. */
+	private fun dragged(start: WidgetPlace, event: MotionEvent, pager: WidgetPager): WidgetPlace {
+		val dx = ((event.x - downX) * if (layoutDirection == LAYOUT_DIRECTION_RTL) -1 else 1).toInt()
+		val dy = (event.y - downY).toInt()
+		val slot = pager.slotWidth
+		if (moving) {
+			val x = (start.x + dx).coerceIn(0, maxOf(0, slot - start.width))
+			val y = (start.y + dy).coerceIn(0, maxOf(0, maxBottom - start.height))
+			return WidgetPlace(x, y, start.width, start.height)
+		}
+		var left = start.x
+		var right = left + start.width
+		var top = start.y
+		var bottom = top + start.height
+		val column = slot - pager.insetStart - pager.insetEnd
+		if (startEdge) left = right - stop(start.width - dx, start.width, 0, right, column, right)
+		if (endEdge) right = left + stop(start.width + dx, start.width, 0, slot - left, column, slot - left)
+		if (topEdge) top = bottom - stop(start.height - dy, start.height, 2, bottom, 0, 0)
+		if (bottomEdge) bottom = top + stop(start.height + dy, start.height, 2, maxBottom - top, 0, 0)
+		return WidgetPlace(left, top, right - left, bottom - top)
+	}
+
+	/**
+	 * The size closest to [size] along one [axis] (0 across, 2 down; indexes [limits]) of the ones
+	 * that change a widget: its [current] and smallest size, the home screen cell sizes widgets are made
+	 * for (with its padding), and [a] and [b] (across: the favorites' column and all the room there is). Within
+	 * its limits and the [room] there is.
+	 */
+	private fun stop(size: Int, current: Int, axis: Int, room: Int, a: Int, b: Int): Int {
+		val min = limits[axis]
+		val max = minOf(limits[axis + 1], room)
+		var best = current
+		var i = -2
+		while (true) {
+			val stop = when (i) {
+				-2 -> min
+				-1 -> a
+				0 -> b
+				else -> context.dp(70 * i - 30) + limits[4 + axis / 2]
+			}
+			if (i > 0 && stop > max) break
+			if (stop in min..max && abs(stop - size) < abs(best - size)) best = stop
+			i++
+		}
+		return best
+	}
+
+	/** Shrinks the outline to what the widget draws, if that's smaller. */
+	private fun fitToContent() {
+		val view = target ?: return
+		val pager = pager ?: return
+		val place = pager.placeOf(view) ?: return
+		if (dragging || view.width != place.width || view.height != place.height || !findDrawn(view)) return
+		// Its own padding stays around what it draws (inside it for the built-in widgets)
+		val padded = view is WidgetHostView
+		val left = maxOf(0, drawn.left - if (padded) view.paddingLeft else 0)
+		val top = maxOf(0, drawn.top - if (padded) view.paddingTop else 0)
+		val right = minOf(view.width, drawn.right + if (padded) view.paddingRight else 0)
+		val bottom = minOf(view.height, drawn.bottom + if (padded) view.paddingBottom else 0)
+		val width = maxOf(right - left, minOf(limits[0], place.width))
+		val height = maxOf(bottom - top, minOf(limits[2], place.height))
+		if (width >= place.width && height >= place.height) return
+		val fromStart = if (layoutDirection == LAYOUT_DIRECTION_RTL) view.width - right else left
+		val x = (place.x + fromStart).coerceAtMost(place.x + place.width - width)
+		val y = (place.y + top).coerceAtMost(place.y + place.height - height)
+		beforeFit = place
+		fitLayout = (view as? WidgetHostView)?.layoutId ?: 0
+		pager.setPlace(view, WidgetPlace(x, y, width, height))
+	}
+
+	private val drawn = Rect()
+
+	/**
+	 * Puts in [drawn] the bounds of what [view] draws, from its pixels (its views' bounds can be much
+	 * bigger than what they show). Drawn at a quarter of the size, to keep the buffer small.
+	 */
+	private fun findDrawn(view: View): Boolean {
+		val w = (view.width + 3) / 4
+		val h = (view.height + 3) / 4
+		if (w <= 0 || h <= 0) return false
+		val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+		try {
+			val canvas = Canvas(bitmap)
+			canvas.scale(0.25f, 0.25f)
+			view.draw(canvas)
+		} catch (e: RuntimeException) {
+			// e.g. a hardware bitmap in another app's widget, which can't be drawn this way
+			bitmap.recycle()
+			return false
+		}
+		val pixels = IntArray(w * h)
+		bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+		bitmap.recycle()
+		var left = w
+		var top = h
+		var right = -1
+		var bottom = -1
+		for (y in 0 until h) for (x in 0 until w) if (pixels[y * w + x] ushr 24 > 16) {
+			if (x < left) left = x
+			if (x > right) right = x
+			if (y < top) top = y
+			bottom = y
+		}
+		if (right < 0) return false
+		drawn.set(left * 4, top * 4, minOf(view.width, (right + 1) * 4), minOf(view.height, (bottom + 1) * 4))
+		return true
+	}
+
+	private fun updateBounds(view: View) {
+		getLocationInWindow(origin)
+		view.getLocationInWindow(location)
+		val left = (location[0] - origin[0]).toFloat()
+		val top = (location[1] - origin[1]).toFloat()
+		bounds.set(left, top, left + view.width, top + view.height)
+	}
+
+	override fun onDraw(canvas: Canvas) {
+		val view = target ?: return
+		updateBounds(view)
+		paint.style = Paint.Style.STROKE
+		paint.strokeWidth = context.dpf(2f)
+		paint.color = color
+		val radius = context.dpf(16f)
+		canvas.drawRoundRect(bounds, radius, radius, paint)
+		// A handle on each corner and in the middle of each edge
+		paint.style = Paint.Style.FILL
+		val handle = context.dpf(8f)
+		for (x in floatArrayOf(bounds.left, bounds.centerX(), bounds.right)) {
+			for (y in floatArrayOf(bounds.top, bounds.centerY(), bounds.bottom)) {
+				if (x != bounds.centerX() || y != bounds.centerY()) canvas.drawCircle(x, y, handle, paint)
+			}
+		}
+		// The buttons above it at its end, or below it where there's no room above
+		val w = context.dp(48 * 2 + 12)
+		val h = context.dp(48)
+		val gap = context.dpf(16f)
+		val end = if (layoutDirection == LAYOUT_DIRECTION_RTL) bounds.left else bounds.right - w
+		buttons.translationX = end.coerceIn(0f, (width - w).toFloat())
+		buttons.translationY = if (bounds.top - gap - h >= 0) bounds.top - gap - h else bounds.bottom + gap
 	}
 }

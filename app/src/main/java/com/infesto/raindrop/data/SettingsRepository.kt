@@ -41,6 +41,10 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		private const val SHOW_HOME_CLOCK = "home_show_clock"
 		private const val SHOW_HOME_MEDIA = "home_show_media"
 
+		/** Ids of the other apps' widgets in the home screen's widget section, in order. */
+		private const val HOME_WIDGETS = "home_widgets"
+		private const val WIDGET_PLACE_PREFIX = "widget_place_"
+
 		/** Whether the first-open notification access (media controls) prompt was shown. */
 		private const val MEDIA_PROMPT_SHOWN = "media_prompt_shown"
 
@@ -89,6 +93,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 	fun showHomeIndex(): Boolean = prefs.getBoolean(SHOW_HOME_INDEX, true)
 	fun showHomeClock(): Boolean = prefs.getBoolean(SHOW_HOME_CLOCK, false)
 	fun showHomeMedia(): Boolean = prefs.getBoolean(SHOW_HOME_MEDIA, false)
+	fun homeWidgets(): List<Int> = prefs.list(HOME_WIDGETS).mapNotNull { it.toIntOrNull() }
 	fun mediaPromptShown(): Boolean = prefs.getBoolean(MEDIA_PROMPT_SHOWN, false)
 	fun listStyle(): ListStyle {
 		val p = prefs
@@ -142,6 +147,25 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 	fun setShowHomeIndex(show: Boolean) = edit { putBoolean(SHOW_HOME_INDEX, show) }
 	fun setShowHomeClock(show: Boolean) = edit { putBoolean(SHOW_HOME_CLOCK, show) }
 	fun setShowHomeMedia(show: Boolean) = edit { putBoolean(SHOW_HOME_MEDIA, show) }
+	fun setHomeWidgets(ids: List<Int>) = edit { putList(HOME_WIDGETS, ids.map { it.toString() }) }
+
+	/**
+	 * Where the user put the home widget [key] ("clock", "media" or another app's widget id) and its
+	 * size: x, y, width, height in dp. Null if it's at its default.
+	 */
+	fun widgetPlace(key: String): IntArray? {
+		val parts = TextUtils.split(prefs.getString(WIDGET_PLACE_PREFIX + key, null) ?: return null, ",")
+		if (parts.size != 4) return null
+		val place = IntArray(4)
+		for (i in 0 until 4) place[i] = parts[i].toIntOrNull() ?: return null
+		return place
+	}
+
+	/** Null goes back to the default. */
+	fun setWidgetPlace(key: String, place: IntArray?) = edit {
+		if (place == null) remove(WIDGET_PLACE_PREFIX + key)
+		else putString(WIDGET_PLACE_PREFIX + key, "${place[0]},${place[1]},${place[2]},${place[3]}")
+	}
 	fun setMediaPromptShown() = edit { putBoolean(MEDIA_PROMPT_SHOWN, true) }
 
 	fun setListStyle(style: ListStyle) = edit {

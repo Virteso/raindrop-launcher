@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -38,25 +39,43 @@ data class HomeConfig(
 	/** Extra distance (px) from the screen side. */
 	val sideInset: Int,
 	val showLabels: Boolean,
-	/** A clock just above the favorites (it moves with them). */
+	/** The clock widget, in the widget section just above the favorites (it moves with them). */
 	val showClock: Boolean,
-	/** Controls for playing media, under the clock. */
+	/** The widget with controls for playing media; shown first whenever something plays. */
 	val showMedia: Boolean,
+	/** Other apps' widgets (ids), after the clock and media. */
+	val appWidgets: List<Int>,
 	val insetTop: Int,
 	val insetBottom: Int
 )
 
 /**
  * The home screen: a column of favorites whose first item starts [HomeConfig.anchorY] px down from
- * the top, with the optional clock and media controls just above. Scrolls only
+ * the top, with the widget section (clock, media controls, other apps' widgets) just above. Scrolls only
  * when the favorites don't fit below that point. Without [interactive] it's a preview that only draws.
  */
+/** Widget keys of the built-in widgets (other apps' widgets go by their id). */
+const val CLOCK = "clock"
+const val MEDIA = "media"
+
 @SuppressLint("ViewConstructor")
 class HomeView(context: Context, private val interactive: Boolean) : FrameLayout(context) {
 	var callbacks: ItemCallbacks? = null
 
-	/** Long-press on empty space (or the clock/media). */
+	/** Long-press on empty space (or the widgets). */
 	var onBackgroundLongPress: () -> Unit = {}
+
+	/** Long-press on a widget, by its key ("clock", "media" or another app's widget id). */
+	var onWidgetLongPress: (key: String) -> Unit = {}
+
+	/** Where the user put the widget with this key, if they moved or resized it. */
+	var widgetPlace: (key: String) -> WidgetPlace? = { null }
+
+	/** Makes the view of another app's widget; null (e.g. in previews) leaves them out. */
+	var appWidgetFactory: ((id: Int) -> View?)? = null
+
+	/** The id of the other app's widget being shown, if one is. */
+	val shownAppWidget get() = appWidgetViews.entries.firstOrNull { it.value === widgets.current }?.key
 
 	private var config: HomeConfig? = null
 	private val scroll = ScrollView(context).apply {
@@ -66,23 +85,33 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 	}
 	private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
-	/** The space above the favorites; the clock and media controls sit at its bottom. */
+	/** The space above the favorites; the widget section sits at its bottom. */
 	private val topBox = FrameLayout(context)
-	private val topColumn = LinearLayout(context).apply {
-		orientation = LinearLayout.VERTICAL
-		setPadding(0, 0, 0, context.dp(8))
-	}
+	private val widgets = WidgetPager(context).apply { setPadding(0, 0, 0, context.dp(8)) }
 	private val favorites = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 	private var clock: ClockView? = null
 	private var media: MediaView? = null
+	private val appWidgetViews = LinkedHashMap<Int, View>()
 	private val editOverlay = EditOverlay(context)
+	private val editor = WidgetEditor(context)
+
+	/** Whether a widget is being moved or resized. */
+	val isEditingWidget get() = editor.target != null
+
+	private val hit = Rect()
+
+	/** Whether the shown widget is at this point on the screen (raw x, y). */
+	fun isWidgetAt(x: Float, y: Float): Boolean {
+		val view = widgets.current ?: return false
+		return view.getGlobalVisibleRect(hit) && hit.contains(x.toInt(), y.toInt())
+	}
 
 	/** Whether the favorite rows were built for edit mode (remove button, drag to reorder). */
 	private var rowsEditable = false
 
 	init {
 		topBox.addView(
-			topColumn,
+			widgets,
 			LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
 		)
 		content.addView(topBox, lp())
@@ -90,10 +119,12 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		scroll.addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 		addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 		addView(editOverlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+		addView(editor, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 		editOverlay.visibility = GONE
 		if (interactive) {
 			// Items take their own presses, so this only fires on empty space
 			content.setOnLongClickListener { onBackgroundLongPress(); true }
+			widgets.setOnLongClickListener { onBackgroundLongPress(); true }
 		}
 		scroll.setOnScrollChangeListener { _, _, _, _, _ -> placeEditBars() }
 	}
@@ -108,8 +139,16 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 			context.dp(SIDE_INDEX_WIDTH), config.insetBottom + context.dp(16)
 		)
 		topBox.setPadding(0, config.insetTop, 0, 0)
-		// If the clock doesn't fit below the status bar, the space grows instead of cutting it off
-		topBox.minimumHeight = config.anchorY
+		// Widgets can take the whole width, past the favorites' column (and this padding)
+		content.clipToPadding = false
+		(topBox.layoutParams as MarginLayoutParams).apply {
+			marginStart = -content.paddingStart
+			marginEnd = -content.paddingEnd
+		}
+		widgets.insetStart = content.paddingStart
+		widgets.insetEnd = content.paddingEnd
+		// The favorites start there, or lower if a widget reaches further down
+		widgets.anchor = config.anchorY - config.insetTop
 
 		if (old == null || old.items != config.items || old.look !== look || old.showLabels != config.showLabels ||
 			rowsEditable != (editOverlay.edit != null)
@@ -118,27 +157,73 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		if (config.showClock) {
 			val clock = clock ?: ClockView(context, interactive).also {
 				clock = it
-				topColumn.addView(it, 0)
-				if (interactive) it.setOnLongClickListener { onBackgroundLongPress(); true }
+				widgets.addView(it, 0, lp())
+				if (interactive) it.setOnLongClickListener { onWidgetLongPress(CLOCK); true }
 			}
 			clock.setLook(look)
 		} else {
-			clock?.let { topColumn.removeView(it) }
+			clock?.let { widgets.removeView(it) }
 			clock = null
 		}
 		if (config.showMedia) {
 			val media = media ?: MediaView(context).also {
 				media = it
-				topColumn.addView(it)
-				if (interactive) it.setOnLongClickListener { onBackgroundLongPress(); true }
+				widgets.addView(it, if (clock == null) 0 else 1)
+				widgets.preferred = it
+				if (interactive) it.setOnLongClickListener { onWidgetLongPress(MEDIA); true }
 			}
 			media.setLook(look)
 		} else {
-			media?.let { topColumn.removeView(it) }
+			media?.let { widgets.removeView(it) }
 			media = null
 		}
+		bindAppWidgets(config.appWidgets, show = old != null)
+		clock?.let { widgets.setPlace(it, widgetPlace(CLOCK)) }
+		media?.let { widgets.setPlace(it, widgetPlace(MEDIA)) }
+		appWidgetViews.forEach { (id, view) -> widgets.setPlace(view, widgetPlace(id.toString())) }
+		widgets.dotColor = look.colors.onBackground
 		editOverlay.colors = look.colors
+		if (editor.colors !== look.colors) editor.colors = look.colors
 		favorites.minimumHeight = if (editOverlay.edit != null) rowHeight() else 0
+	}
+
+	/**
+	 * Starts moving and resizing the widget with [key] ([limits] gives its size limits, see
+	 * [WidgetEditor]; its bottom stays above [maxBottom] px from the top of the widget section).
+	 * [onDone] gets where it ends up (null: its default place); [onRemove] takes it off the home
+	 * screen. False if it isn't shown.
+	 */
+	fun startWidgetEdit(
+		key: String,
+		limits: (View) -> IntArray,
+		maxBottom: Int,
+		onDone: (WidgetPlace?) -> Unit,
+		onRemove: () -> Unit
+	): Boolean {
+		val view = when (key) {
+			CLOCK -> clock
+			MEDIA -> media
+			else -> key.toIntOrNull()?.let { appWidgetViews[it] }
+		} ?: return false
+		editor.start(view, widgets, limits(view), maxBottom, onDone, onRemove)
+		return true
+	}
+
+	/** Ends moving and resizing a widget, keeping where it is. */
+	fun stopWidgetEdit() = editor.finish()
+
+	/** Adds and removes the other apps' widgets to match [ids]; with [show], a new one is shown. */
+	private fun bindAppWidgets(ids: List<Int>, show: Boolean) {
+		val factory = appWidgetFactory ?: return
+		appWidgetViews.keys.filter { it !in ids }.forEach { widgets.removeView(appWidgetViews.remove(it)) }
+		ids.forEach { id ->
+			if (id in appWidgetViews) return@forEach
+			val view = factory(id) ?: return@forEach
+			if (interactive) (view as? WidgetHostView)?.onLongPress = { onWidgetLongPress(id.toString()) }
+			appWidgetViews[id] = view
+			widgets.addView(view)
+			if (show) widgets.show(view)
+		}
 	}
 
 	private fun buildRows() {

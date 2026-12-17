@@ -203,6 +203,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 				showLabels,
 				showClock,
 				showMedia,
+				emptyList(),
 				activity.insetTop,
 				activity.insetBottom
 			)

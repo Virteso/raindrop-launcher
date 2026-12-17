@@ -82,19 +82,23 @@ object Popups {
 /** Shown when long-pressing empty space on the home screen. */
 fun Ui.homeMenu(
 	onEditPosition: () -> Unit,
+	onAddWidget: () -> Unit,
+	/** Removes the widget being shown, if it's another app's. */
+	onRemoveWidget: (() -> Unit)?,
 	onHomeSettings: () -> Unit,
 	onLauncherSettings: () -> Unit
 ) {
 	lateinit var dialog: Popup
 	fun item(label: String, icon: Int, action: () -> Unit) =
 		menuItem(label, icon, 12) { dialog.dismiss(); action() }
-	dialog = sheet(
-		vertical(
-			item("Edit home screen", R.drawable.ic_edit, onEditPosition),
-			item("Home screen settings", R.drawable.ic_home, onHomeSettings),
-			item("Raindrop settings", R.drawable.ic_settings, onLauncherSettings)
-		)
+	val items = listOfNotNull(
+		item("Edit home screen", R.drawable.ic_edit, onEditPosition),
+		item("Add widget", R.drawable.ic_add, onAddWidget),
+		onRemoveWidget?.let { item("Remove widget", R.drawable.ic_delete, it) },
+		item("Home screen settings", R.drawable.ic_home, onHomeSettings),
+		item("Raindrop settings", R.drawable.ic_settings, onLauncherSettings)
 	)
+	dialog = sheet(vertical(*items.toTypedArray()))
 }
 
 /**

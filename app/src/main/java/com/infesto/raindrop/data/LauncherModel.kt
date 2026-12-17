@@ -87,6 +87,9 @@ class LauncherModel private constructor(private val context: Context) {
 	var showHomeIndex = true; private set
 	var showHomeClock = false; private set
 	var showHomeMedia = false; private set
+
+	/** Ids of the other apps' widgets on the home screen, in order. */
+	var homeWidgets: List<Int> = emptyList(); private set
 	var listStyle = ListStyle(); private set
 	var theme = ThemeSettings(); private set
 
@@ -158,6 +161,7 @@ class LauncherModel private constructor(private val context: Context) {
 		showHomeIndex = repository.showHomeIndex()
 		showHomeClock = repository.showHomeClock()
 		showHomeMedia = repository.showHomeMedia()
+		homeWidgets = repository.homeWidgets()
 		listStyle = repository.listStyle()
 		theme = repository.theme(wallpaperColor)
 		savedColors = repository.savedColors()
@@ -282,6 +286,18 @@ class LauncherModel private constructor(private val context: Context) {
 	fun mediaOffered() = repository.setMediaPromptShown()
 
 	fun setShowHomeMedia(show: Boolean) = repository.setShowHomeMedia(show)
+
+	fun addHomeWidget(id: Int) = repository.setHomeWidgets(homeWidgets + id)
+
+	fun removeHomeWidget(id: Int) = batch {
+		repository.setHomeWidgets(homeWidgets - id)
+		repository.setWidgetPlace(id.toString(), null)
+	}
+
+	/** Where home widget [key] was put and its size (x, y, width, height in dp); null at its default. */
+	fun widgetPlace(key: String) = repository.widgetPlace(key)
+
+	fun setWidgetPlace(key: String, place: IntArray?) = repository.setWidgetPlace(key, place)
 
 	fun setHomeOptions(
 		showLabels: Boolean,

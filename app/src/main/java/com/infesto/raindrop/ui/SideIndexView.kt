@@ -64,6 +64,9 @@ class SideIndexView(context: Context) : View(context) {
 		}
 	var interactive = true
 
+	/** Whether a press at this point on the screen (raw x, y) goes to what's below instead. */
+	var passesThrough: (x: Float, y: Float) -> Boolean = { _, _ -> false }
+
 	/** Called when the letter under the finger changes. */
 	var onLetter: (index: Int) -> Unit = {}
 	var onScrubEnd: () -> Unit = {}
@@ -102,7 +105,7 @@ class SideIndexView(context: Context) : View(context) {
 			MotionEvent.ACTION_DOWN -> {
 				if (letters.isEmpty() || event.y < topSpace || event.y > height - bottomSpace || !inStrip(
 						event.x
-					)
+					) || passesThrough(event.rawX, event.rawY)
 				) {
 					return false
 				}

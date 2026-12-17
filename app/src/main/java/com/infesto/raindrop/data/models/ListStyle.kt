@@ -115,7 +115,7 @@ data class ThemeSettings(
 	/** 0-1 */
 	val lightness: Float = 0.5f,
 	/** Opacity (0 = off) of the black layer behind the app list, search results and settings. */
-	val listBackground: Float = 0f
+	val listBackground: Float = 0.5f
 ) {
 	companion object {
 		const val LIST_BACKGROUND_MAX = 0.9f

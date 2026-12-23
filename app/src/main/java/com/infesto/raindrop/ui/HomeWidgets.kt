@@ -2,13 +2,18 @@ package com.infesto.raindrop.ui
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.ActivityOptions
+import android.app.PendingIntent
+import android.app.WallpaperColors
 import android.appwidget.AppWidgetHostView
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -19,11 +24,14 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.AlarmClock
 import android.text.TextUtils
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -38,6 +46,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RemoteViews
+import android.widget.SeekBar
 import android.widget.TextView
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.models.DateStyle
@@ -152,64 +161,94 @@ private fun openClockApp(context: Context) {
 }
 
 /**
- * Controls for the media that's playing (a paused session stays so it can be resumed). Hidden
- * without notification access or media. Tapping the title opens the playing app. Follows the
- * sessions only while its window is visible.
+ * Controls for the media that's playing (a paused session stays so it can be resumed), on top of its
+ * artwork and in its color: a seek bar, the usual buttons and up to two of the app's own (like,
+ * shuffle...). Hidden without notification access or media. Tapping it opens the app's player.
+ * Follows the sessions only while its window is visible.
  */
 class MediaView(context: Context) : LinearLayout(context) {
-	private val art = ImageView(context).apply {
-		scaleType = ImageView.ScaleType.CENTER_CROP
-		clipToRoundRect(context.dpf(8f))
-	}
-	private val title = TextView(context)
-	private val artist = TextView(context)
-	private val playPause = ImageView(context)
-	private val buttons = ArrayList<ImageView>()
-	private var colors: Colors? = null
+	private val title = label(16f)
+	private val artist = label(14f)
+	private val elapsed = label(12f)
+	private val total = label(12f)
+	private val seekBar = SeekBar(context)
+	private val seekRow = LinearLayout(context)
+	private val buttonRow = LinearLayout(context)
+	private val extraStart: ImageView
+	private val previous: ImageView
+	private val playPause: ImageView
+	private val next: ImageView
+	private val extraEnd: ImageView
+	private var look: Look? = null
 	private val watcher = MediaWatcher(context) { update() }
 
+	private var shownMetadata: MediaMetadata? = null
+	private var art: Bitmap? = null
+	private var artHsl: FloatArray? = null
+	private var scrim = 0
+	private val artSource = Rect()
+	private val artTarget = Rect()
+	private val artPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+	private var onScreen = false
+	private var seeking = false
+	private val ticker = Runnable { showPosition() }
+
 	init {
-		orientation = HORIZONTAL
-		gravity = Gravity.CENTER_VERTICAL
+		orientation = VERTICAL
 		visibility = GONE
+		setWillNotDraw(false)
+		clipToRoundRect(context.dpf(16f))
+		foreground = ripple()
 		val d = context.dp(8)
-		setPadding(d, d, d, d)
+		setPadding(context.dp(12), context.dp(12), context.dp(12), context.dp(4))
 		layoutParams = lp().apply { setMargins(d, context.dp(4), d, context.dp(4)) }
-		addView(art, lp(context.dp(48), context.dp(48)).apply { marginEnd = context.dp(12) })
-		listOf(title, artist).forEach {
-			it.maxLines = 1
-			it.ellipsize = TextUtils.TruncateAt.END
-		}
-		title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-		artist.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+		// Takes the extra height when it's made taller, so the controls stay at the bottom
 		addView(LinearLayout(context).apply {
 			orientation = VERTICAL
 			textAlignment = TEXT_ALIGNMENT_VIEW_START
+			setPadding(context.dp(4), 0, context.dp(4), d)
 			addView(title)
 			addView(artist)
-		}, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-		// Platform icons: no extra icon files
-		addButton(
-			android.R.drawable.ic_media_previous,
-			"Previous"
-		) { it.transportControls.skipToPrevious() }
-		addButton(android.R.drawable.ic_media_play, "Play", playPause) {
+		}, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f))
+
+		// Time runs left to right in the mirrored layout too
+		seekRow.layoutDirection = LAYOUT_DIRECTION_LTR
+		seekRow.gravity = Gravity.CENTER_VERTICAL
+		seekRow.setPadding(context.dp(4), 0, context.dp(4), 0)
+		seekBar.setPadding(context.dp(12), d, context.dp(12), d)
+		seekBar.contentDescription = "Position"
+		seekRow.addView(elapsed)
+		seekRow.addView(seekBar.weighted())
+		seekRow.addView(total)
+		addView(seekRow, lp())
+		initSeeking()
+
+		buttonRow.layoutDirection = LAYOUT_DIRECTION_LTR
+		extraStart = addButton()
+		previous = addButton(R.drawable.ic_previous, "Previous") { it.transportControls.skipToPrevious() }
+		playPause = addButton(R.drawable.ic_play, "Play") {
 			if (watcher.isPlaying) it.transportControls.pause() else it.transportControls.play()
 		}
-		addButton(android.R.drawable.ic_media_next, "Next") { it.transportControls.skipToNext() }
-		setOnClickListener {
-			val controller = watcher.controller ?: return@setOnClickListener
-			context.packageManager.getLaunchIntentForPackage(controller.packageName)
-				?.let { context.startActivity(it) }
+		next = addButton(R.drawable.ic_next, "Next") { it.transportControls.skipToNext() }
+		extraEnd = addButton()
+		listOf(extraStart, extraEnd).forEach {
+			// The apps' icons come in any size
+			it.scaleType = ImageView.ScaleType.FIT_CENTER
+			it.setPadding(0, context.dp(12), 0, context.dp(12))
 		}
+		addView(buttonRow, lp())
+		setOnClickListener { watcher.controller?.let(::openPlayer) }
 	}
 
-	private fun addButton(
-		icon: Int,
-		description: String,
-		view: ImageView = ImageView(context),
-		action: (MediaController) -> Unit
-	) {
+	private fun label(sizeSp: Float) = TextView(context).apply {
+		setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+		maxLines = 1
+		ellipsize = TextUtils.TruncateAt.END
+	}
+
+	private fun addButton(icon: Int = 0, description: String? = null, action: (MediaController) -> Unit = {}): ImageView {
+		val view = ImageView(context)
 		view.setImageResource(icon)
 		view.contentDescription = description
 		view.scaleType = ImageView.ScaleType.CENTER
@@ -217,33 +256,138 @@ class MediaView(context: Context) : LinearLayout(context) {
 		view.setOnClickListener { watcher.controller?.let(action) }
 		// A long press edits the whole card, as anywhere else on it
 		view.setOnLongClickListener { performLongClick() }
-		buttons += view
-		addView(view, lp(context.dp(48), context.dp(48)))
+		buttonRow.addView(view, LayoutParams(0, context.dp(48), 1f))
+		return view
 	}
 
-	/** The narrowest it can be with all its buttons (and a bit of the title) showing. */
-	val minimumContentWidth get() = paddingLeft + paddingRight + context.dp(48 + 12 + 3 * 48 + 48)
+	@SuppressLint("ClickableViewAccessibility")
+	private fun initSeeking() {
+		// Before the pager or the home screen's scrolling can take the drag
+		seekBar.setOnTouchListener { _, event ->
+			if (event.actionMasked == MotionEvent.ACTION_DOWN && seekBar.isEnabled) {
+				seekRow.requestDisallowInterceptTouchEvent(true)
+			}
+			false
+		}
+		seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+			override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+				elapsed.text = DateUtils.formatElapsedTime(progress.toLong())
+				// Moved without a touch (keyboard, accessibility)
+				if (fromUser && !seeking) seek()
+			}
+
+			override fun onStartTrackingTouch(bar: SeekBar) {
+				seeking = true
+			}
+
+			override fun onStopTrackingTouch(bar: SeekBar) {
+				seeking = false
+				seek()
+			}
+		})
+	}
+
+	private fun seek() {
+		watcher.controller?.transportControls?.seekTo(seekBar.progress * 1000L)
+		// Not right away: until the app has moved, it would jump back
+		removeCallbacks(ticker)
+		postDelayed(ticker, 1000)
+	}
+
+	private fun openPlayer(controller: MediaController) {
+		try {
+			val player = controller.sessionActivity
+			if (player != null) {
+				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+					// The playing app is in the background: it may open because the launcher is in front
+					@Suppress("DEPRECATION") // Its replacement needs API 36
+					val mode = ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+					player.send(ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(mode).toBundle())
+				} else {
+					player.send()
+				}
+				return
+			}
+		} catch (_: PendingIntent.CanceledException) {
+			// Open the app instead
+		}
+		context.packageManager.getLaunchIntentForPackage(controller.packageName)?.let { context.startActivity(it) }
+	}
+
+	/** The narrowest it can be with all its buttons showing. */
+	val minimumContentWidth get() = paddingLeft + paddingRight + context.dp(5 * 48)
+
+	/** Never lower than its content: a place saved with a lower height would cut off the buttons. */
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+		super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+		if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY &&
+			MeasureSpec.getSize(heightMeasureSpec) > measuredHeight
+		) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+	}
+
+	override fun onDraw(canvas: Canvas) {
+		val art = art
+		if (art != null) {
+			// Fills the card, cutting off what's too tall or too wide
+			val scale = maxOf(width / art.width.toFloat(), height / art.height.toFloat())
+			val w = (width / scale).toInt()
+			val h = (height / scale).toInt()
+			val x = (art.width - w) / 2
+			val y = (art.height - h) / 2
+			artSource.set(x, y, x + w, y + h)
+			artTarget.set(0, 0, width, height)
+			canvas.drawBitmap(art, artSource, artTarget, artPaint)
+		}
+		canvas.drawColor(scrim)
+	}
 
 	fun setLook(look: Look) {
-		val colors = look.colors
-		this.colors = colors
-		background = ripple(roundRect(withAlpha(colors.surface, 0.6f), context.dpf(16f)))
+		if (this.look === look) return
+		this.look = look
+		listOf(title, artist, elapsed, total).forEach { it.typeface = look.appFont }
+		applyColors()
+	}
+
+	/** The artwork's hue where it has one, else the theme's colors. */
+	private fun applyColors() {
+		val colors = look?.colors ?: return
+		val hsl = artHsl
+		scrim = if (hsl == null) withAlpha(colors.surface, 0.6f)
+		else withAlpha(hsl(hsl[0], hsl[1] * 0.5f, 0.08f), 0.65f)
+		val accent = if (hsl == null) colors.primary else hsl(hsl[0], hsl[1], 0.8f)
 		title.setTextColor(colors.onBackground)
-		artist.setTextColor(colors.onSurfaceVariant)
-		title.typeface = look.appFont
-		artist.typeface = look.appFont
-		buttons.forEach { it.imageTintList = ColorStateList.valueOf(colors.onBackground) }
+		listOf(artist, elapsed, total).forEach { it.setTextColor(colors.onSurfaceVariant) }
+		val tint = ColorStateList.valueOf(colors.onBackground)
+		listOf(extraStart, previous, playPause, next, extraEnd).forEach { it.imageTintList = tint }
+		seekBar.progressTintList = ColorStateList.valueOf(accent)
+		seekBar.thumbTintList = ColorStateList.valueOf(accent)
+		seekBar.progressBackgroundTintList = tint
+		invalidate()
 	}
 
 	private fun update() {
 		val controller = watcher.controller
 		visibility = if (controller == null) GONE else VISIBLE
-		if (controller == null) return
-		val metadata = watcher.metadata
-		val bitmap = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-			?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-		art.setImageBitmap(bitmap)
-		art.visibility = if (bitmap == null) GONE else VISIBLE
+		if (controller == null) {
+			removeCallbacks(ticker)
+			return
+		}
+		if (watcher.metadata !== shownMetadata) showMetadata(watcher.metadata)
+
+		val state = watcher.state
+		val actions = state?.actions ?: 0
+		previous.visibility = if (actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L) VISIBLE else GONE
+		next.visibility = if (actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L) VISIBLE else GONE
+		seekBar.isEnabled = actions and PlaybackState.ACTION_SEEK_TO != 0L
+		playPause.setImageResource(if (watcher.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+		playPause.contentDescription = if (watcher.isPlaying) "Pause" else "Play"
+		showExtra(extraStart, controller, state?.customActions?.getOrNull(0))
+		showExtra(extraEnd, controller, state?.customActions?.getOrNull(1))
+		showPosition()
+	}
+
+	private fun showMetadata(metadata: MediaMetadata?) {
+		shownMetadata = metadata
 		title.text = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
 			?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).orEmpty()
 		val artistName = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
@@ -251,8 +395,58 @@ class MediaView(context: Context) : LinearLayout(context) {
 			?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
 		artist.text = artistName
 		artist.visibility = if (artistName == null) GONE else VISIBLE
-		playPause.setImageResource(if (watcher.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
-		playPause.contentDescription = if (watcher.isPlaying) "Pause" else "Play"
+		val duration = (metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0) / 1000
+		// Live streams have none
+		seekRow.visibility = if (duration > 0) VISIBLE else GONE
+		seekBar.max = duration.toInt()
+		total.text = DateUtils.formatElapsedTime(maxOf(0, duration))
+		val bitmap = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+			?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+		art = bitmap
+		// Hardware bitmaps can't be read
+		artHsl = if (bitmap == null || bitmap.config == Bitmap.Config.HARDWARE) null
+		else colorToHsl(WallpaperColors.fromBitmap(bitmap).primaryColor.toArgb())
+		applyColors()
+	}
+
+	/** Shows one of the app's own buttons, with the icon from its resources. */
+	private fun showExtra(view: ImageView, controller: MediaController, action: PlaybackState.CustomAction?) {
+		val icon = if (action == null) null else try {
+			context.packageManager.getResourcesForApplication(controller.packageName).getDrawable(action.icon, null)
+		} catch (_: PackageManager.NameNotFoundException) {
+			null
+		} catch (_: Resources.NotFoundException) {
+			null
+		}
+		// Keeps its space, so play stays in the middle
+		view.visibility = if (icon == null) INVISIBLE else VISIBLE
+		view.setImageDrawable(icon)
+		view.contentDescription = action?.name
+		view.setOnClickListener {
+			if (action != null) controller.transportControls.sendCustomAction(action, action.extras)
+		}
+	}
+
+	/** Moves the seek bar to where the media is, and again every second while it plays on screen. */
+	private fun showPosition() {
+		removeCallbacks(ticker)
+		val state = watcher.state ?: return
+		if (seekRow.visibility != VISIBLE) return
+		if (!seeking) {
+			// The state holds the position at its last change only
+			var position = state.position
+			if (watcher.isPlaying) {
+				position += ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong()
+			}
+			seekBar.progress = (position / 1000).toInt()
+		}
+		if (watcher.isPlaying && onScreen) postDelayed(ticker, 1000)
+	}
+
+	override fun onVisibilityAggregated(isVisible: Boolean) {
+		super.onVisibilityAggregated(isVisible)
+		onScreen = isVisible
+		if (isVisible) showPosition() else removeCallbacks(ticker)
 	}
 
 	override fun onWindowVisibilityChanged(visibility: Int) {
@@ -267,8 +461,9 @@ private class MediaWatcher(private val context: Context, private val onChange: (
 		private set
 	var metadata: MediaMetadata? = null
 		private set
-	var isPlaying = false
+	var state: PlaybackState? = null
 		private set
+	val isPlaying get() = state?.state == PlaybackState.STATE_PLAYING
 
 	private val sessionManager = context.getSystemService(MediaSessionManager::class.java)
 	private val handler = Handler(Looper.getMainLooper())
@@ -276,7 +471,7 @@ private class MediaWatcher(private val context: Context, private val onChange: (
 	private var listening = false
 
 	private val callback = object : MediaController.Callback() {
-		override fun onPlaybackStateChanged(state: PlaybackState?) = update()
+		override fun onPlaybackStateChanged(state: PlaybackState?) = update(newMetadata = false)
 		override fun onMetadataChanged(metadata: MediaMetadata?) = update()
 		override fun onSessionDestroyed() = update()
 	}
@@ -318,7 +513,8 @@ private class MediaWatcher(private val context: Context, private val onChange: (
 		update()
 	}
 
-	private fun update() {
+	/** Without [newMetadata] it's only read for another session: each read copies the artwork. */
+	private fun update(newMetadata: Boolean = true) {
 		val state = { c: MediaController -> c.playbackState?.state }
 		val playing = controllers.firstOrNull { state(it) == PlaybackState.STATE_PLAYING }
 		// Otherwise keep the shown session while it's paused or loading, so it can be resumed
@@ -326,9 +522,9 @@ private class MediaWatcher(private val context: Context, private val onChange: (
 			controllers.firstOrNull { it.sessionToken == shown.sessionToken }
 		}?.takeIf { isKept(state(it)) }
 		val current = playing ?: kept
+		if (newMetadata || current?.sessionToken != controller?.sessionToken) metadata = current?.metadata
 		controller = current
-		metadata = current?.metadata
-		isPlaying = current != null && state(current) == PlaybackState.STATE_PLAYING
+		this.state = current?.playbackState
 		onChange()
 	}
 
@@ -345,7 +541,7 @@ private class MediaWatcher(private val context: Context, private val onChange: (
 
 /**
  * The home screen's widget section: one widget at a time, switched by dragging sideways (mirrored
- * right-to-left), a whole screen width apart; a dot per widget shows below when there's more than
+ * right-to-left), a whole screen width apart; a dot per widget shows above when there's more than
  * one. Widgets that are GONE (e.g. media with nothing playing) are skipped. Each
  * widget sits at its own [WidgetPlace] (by default the full width, just above [anchor]); the pager
  * reaches down to [anchor] or below its lowest widget, so the favorites below don't move while
@@ -371,11 +567,13 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 		}
 
 	/**
-	 * Where the favorites' column starts and ends within the pager, which spans the whole screen
-	 * width: widgets sit in that column unless they were placed elsewhere.
+	 * The room left free on both sides of the widgets, unless they were placed elsewhere: the pager
+	 * spans the whole screen width, so they're centered on the screen.
 	 */
-	var insetStart = 0
-	var insetEnd = 0
+	var inset = 0
+
+	/** The highest a widget can be: the dots stay above it. */
+	val minTop get() = if (pages.size > 1) dotSpace else 0
 
 	/** The width a widget can take at most: the whole section. */
 	var slotWidth = 0
@@ -429,6 +627,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 		requestLayout()
 	}
 
+	@SuppressLint("DrawAllocation") // A small object per widget; the places are handed out, so not reused
 	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
 		val visible = (0 until childCount).map(::getChildAt).filter { it.visibility != GONE }
 		if (visible != pages) {
@@ -448,9 +647,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 		val width = MeasureSpec.getSize(widthMeasureSpec)
 		val inner = width - paddingLeft - paddingRight
 		slotWidth = inner
-		// By default in the favorites' column
-		val column = inner - insetStart - insetEnd
-		val below = paddingBottom + if (pages.size > 1) dotSpace else 0
+		val column = inner - 2 * inset
 		laidOut.keys.retainAll(pages.toSet())
 		var bottom = 0
 		pages.forEach {
@@ -464,13 +661,14 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 			}
 			it.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightSpec)
 			val h = it.measuredHeight
-			// By default just above the favorites, as before widgets could be placed
-			val x = (place?.x ?: (insetStart + p.marginStart)).coerceIn(0, maxOf(0, slotWidth - w))
-			val y = maxOf(0, place?.y ?: (anchor - below - h - p.bottomMargin))
+			// By default, just above the favorites, as before widgets could be placed
+			val x = (place?.x ?: (inset + p.marginStart)).coerceIn(0, maxOf(0, slotWidth - w))
+			// (one that needs more than its saved height grows upwards)
+			val y = maxOf(minTop, place?.let { it.y + it.height - h } ?: (anchor - paddingBottom - h - p.bottomMargin))
 			laidOut[it] = WidgetPlace(x, y, w, h)
 			bottom = maxOf(bottom, y + h)
 		}
-		val height = maxOf(anchor, paddingTop + bottom + below)
+		val height = maxOf(anchor, paddingTop + bottom + paddingBottom)
 		setMeasuredDimension(width, resolveSize(height, heightMeasureSpec))
 	}
 
@@ -516,6 +714,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 		return dragging
 	}
 
+	@SuppressLint("ClickableViewAccessibility") // Taps go to super, which does the click
 	override fun onTouchEvent(event: MotionEvent): Boolean {
 		if (pages.size < 2) return super.onTouchEvent(event)
 		when (event.actionMasked) {
@@ -588,13 +787,13 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 		val radius = context.dpf(3.5f)
 		val edge = context.dpf(1f)
 		val gap = context.dpf(14f)
-		val y = height - paddingBottom - dotSpace / 2f
+		// Just above the highest widget, so they stay in place while switching
+		var top = height
+		pages.forEach { top = minOf(top, it.top) }
+		val y = top - dotSpace / 2f
 		val current = Math.round(position)
-		// Below the favorites' column
-		val column = width - paddingLeft - paddingRight - insetStart - insetEnd
-		val center = if (direction < 0) width - paddingRight - insetStart - column / 2f else paddingLeft + insetStart + column / 2f
 		for (i in pages.indices) {
-			val x = center + (i - (pages.size - 1) / 2f) * gap * direction
+			val x = width / 2f + (i - (pages.size - 1) / 2f) * gap * direction
 			// A dark edge, so the dots show on light wallpapers too
 			paint.color = withAlpha(Color.BLACK, if (i == current) 0.5f else 0.25f)
 			canvas.drawCircle(x, y, radius + edge, paint)
@@ -676,6 +875,7 @@ class WidgetHostView(context: Context) : AppWidgetHostView(context) {
 
 	// Takes presses on its empty parts too, so their release reaches it (the long press stays its
 	// own); a sideways drag is still taken by the widget pager
+	@SuppressLint("ClickableViewAccessibility") // Taps go to super, which does the click
 	override fun onTouchEvent(event: MotionEvent): Boolean {
 		super.onTouchEvent(event)
 		return true
@@ -896,18 +1096,21 @@ class WidgetEditor(context: Context) : FrameLayout(context) {
 		val dy = (event.y - downY).toInt()
 		val slot = pager.slotWidth
 		if (moving) {
-			val x = (start.x + dx).coerceIn(0, maxOf(0, slot - start.width))
-			val y = (start.y + dy).coerceIn(0, maxOf(0, maxBottom - start.height))
+			val center = maxOf(0, slot - start.width) / 2
+			var x = (start.x + dx).coerceIn(0, maxOf(0, slot - start.width))
+			// Snaps to the middle of the screen
+			if (abs(x - center) < context.dp(8)) x = center
+			val y = (start.y + dy).coerceIn(pager.minTop, maxOf(pager.minTop, maxBottom - start.height))
 			return WidgetPlace(x, y, start.width, start.height)
 		}
 		var left = start.x
 		var right = left + start.width
 		var top = start.y
 		var bottom = top + start.height
-		val column = slot - pager.insetStart - pager.insetEnd
+		val column = slot - 2 * pager.inset
 		if (startEdge) left = right - stop(start.width - dx, start.width, 0, right, column, right)
 		if (endEdge) right = left + stop(start.width + dx, start.width, 0, slot - left, column, slot - left)
-		if (topEdge) top = bottom - stop(start.height - dy, start.height, 2, bottom, 0, 0)
+		if (topEdge) top = bottom - stop(start.height - dy, start.height, 2, bottom - pager.minTop, 0, 0)
 		if (bottomEdge) bottom = top + stop(start.height + dy, start.height, 2, maxBottom - top, 0, 0)
 		return WidgetPlace(left, top, right - left, bottom - top)
 	}
@@ -915,7 +1118,7 @@ class WidgetEditor(context: Context) : FrameLayout(context) {
 	/**
 	 * The size closest to [size] along one [axis] (0 across, 2 down; indexes [limits]) of the ones
 	 * that change a widget: its [current] and smallest size, the home screen cell sizes widgets are made
-	 * for (with its padding), and [a] and [b] (across: the favorites' column and all the room there is). Within
+	 * for (with its padding), and [a] and [b] (across: the default width and all the room there is). Within
 	 * its limits and the [room] there is.
 	 */
 	private fun stop(size: Int, current: Int, axis: Int, room: Int, a: Int, b: Int): Int {

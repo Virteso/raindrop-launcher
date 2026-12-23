@@ -1,5 +1,6 @@
 package com.infesto.raindrop
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
@@ -58,8 +59,10 @@ class AppWidgets(private val activity: MainActivity) {
 		val list = ui.vertical()
 		manager.installedProviders
 			.map { info ->
-				val app = info.activityInfo.applicationInfo.loadLabel(pm).toString()
 				val label = info.loadLabel(pm)
+				// Android 11 can't tell the widget's app: just the widget's name then
+				val app = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) label
+				else info.activityInfo.applicationInfo.loadLabel(pm).toString()
 				(if (label == app) app else "$app: $label") to info
 			}
 			.sortedBy { it.first.lowercase() }
@@ -115,6 +118,7 @@ class AppWidgets(private val activity: MainActivity) {
 		}
 	}
 
+	@SuppressLint("InlinedApi") // Before API 31 the flag is just never set
 	private fun configure(id: Int, info: AppWidgetProviderInfo) {
 		val optional = info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
 		if (info.configure == null || optional) return added(id)

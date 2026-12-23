@@ -20,12 +20,12 @@ android {
         release {
             optimization {
                 enable = true
+                // Size: the default rules keep every view's getters and setters, among others. None are
+                // needed: nothing uses reflection, and the manifest's classes are kept anyway
+                keepRules { includeDefault = false }
             }
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt")
-            )
         }
     }
     compileOptions {

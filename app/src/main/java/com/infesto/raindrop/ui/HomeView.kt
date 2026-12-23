@@ -145,8 +145,8 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 			marginStart = -content.paddingStart
 			marginEnd = -content.paddingEnd
 		}
-		widgets.insetStart = content.paddingStart
-		widgets.insetEnd = content.paddingEnd
+		// The same on both sides, clear of the letter index
+		widgets.inset = content.paddingEnd
 		// The favorites start there, or lower if a widget reaches further down
 		widgets.anchor = config.anchorY - config.insetTop
 

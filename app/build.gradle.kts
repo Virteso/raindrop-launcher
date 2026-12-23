@@ -12,8 +12,8 @@ android {
         applicationId = "com.infesto.raindrop"
         minSdk = 30
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.1"
+        versionCode = 3
+        versionName = "0.2"
     }
 
     buildTypes {
@@ -55,7 +55,3 @@ android {
         includeInBundle = false
     }
 }
-
-// No dependencies: the UI uses only framework views. No baseline profile either: measured
-// 2026-12-09, it no longer made startup or scrolling faster, and without it R8 shrinks the code
-// further (~116 KB less installed).

@@ -15,7 +15,7 @@ import java.util.Arrays
 fun fontsDir(context: Context): File = File(context.filesDir, "fonts")
 
 fun listFontFiles(context: Context): List<String> {
-	val names = fontsDir(context).list() ?: return emptyList()
+	val names = fontsDir(context).list() ?: return ArrayList()
 	Arrays.sort(names)
 	return names.asList()
 }

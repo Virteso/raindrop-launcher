@@ -14,6 +14,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.models.LauncherItem
+import com.infesto.raindrop.util.items
+import com.infesto.raindrop.util.toId
 
 /**
  * Callbacks for editing the favorites in place (moving the block, reordering and removing rows);
@@ -87,7 +89,7 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 
 	/** The space above the favorites; the widget section sits at its bottom. */
 	private val topBox = FrameLayout(context)
-	private val widgets = WidgetPager(context).apply { setPadding(0, 0, 0, context.dp(8)) }
+	private val widgets = WidgetPager(context).apply { pad(0, 0, 0, 8) }
 	private val favorites = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 	private var clock: ClockView? = null
 	private var media: MediaView? = null
@@ -203,7 +205,7 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		val view = when (key) {
 			CLOCK -> clock
 			MEDIA -> media
-			else -> key.toIntOrNull()?.let { appWidgetViews[it] }
+			else -> key.toId()?.let { appWidgetViews[it] }
 		} ?: return false
 		editor.start(view, widgets, limits(view), maxBottom, onDone, onRemove)
 		return true
@@ -304,7 +306,9 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 					row.translationY = 0f
 					if (moved) {
 						moved = false
-						editOverlay.edit?.onReorder?.invoke((0 until favorites.childCount).map { favorites.getChildAt(it).tag as String })
+						val order = ArrayList<String>()
+						for (i in 0 until favorites.childCount) order += favorites.getChildAt(i).tag as String
+						editOverlay.edit?.onReorder?.invoke(order)
 					}
 				}
 			}
@@ -505,7 +509,7 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 		val left = minOf(lineFrom, lineTo)
 		val right = maxOf(lineFrom, lineTo)
 		// White lines with dark edges: visible on both light and dark wallpapers
-		for ((color, half) in listOf(withAlpha(Color.BLACK, 0.6f) to 2 * d, Color.WHITE to d)) {
+		for ((color, half) in items(withAlpha(Color.BLACK, 0.6f) to 2 * d, Color.WHITE to d)) {
 			paint.color = color
 			canvas.drawRect(left, top - half, right, top + half, paint)
 			// Starts 16dp below the corner where the top line would meet it

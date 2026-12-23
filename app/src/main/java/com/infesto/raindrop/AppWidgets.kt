@@ -17,6 +17,8 @@ import com.infesto.raindrop.ui.MaxHeightScrollView
 import com.infesto.raindrop.ui.Popup
 import com.infesto.raindrop.ui.WidgetHostView
 import com.infesto.raindrop.ui.lp
+import com.infesto.raindrop.ui.pad
+import java.util.Collections
 
 /**
  * Other apps' widgets in the home screen's widget section: hosting them, adding one (pick, get the
@@ -57,24 +59,25 @@ class AppWidgets(private val activity: MainActivity) {
 		val density = activity.resources.displayMetrics.densityDpi
 		lateinit var sheet: Popup
 		val list = ui.vertical()
-		manager.installedProviders
-			.map { info ->
+		// (size) Collections.sort, not sortedBy: see Small.kt
+		val widgets = manager.installedProviders
+			.mapTo(ArrayList()) { info ->
 				val label = info.loadLabel(pm)
 				// Android 11 can't tell the widget's app: just the widget's name then
 				val app = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) label
 				else info.activityInfo.applicationInfo.loadLabel(pm).toString()
 				(if (label == app) app else "$app: $label") to info
 			}
-			.sortedBy { it.first.lowercase() }
-			.forEach { (label, info) ->
-				val icon = ImageView(activity).apply {
-					setImageDrawable(info.loadIcon(activity, density))
-					layoutParams = LinearLayout.LayoutParams(ui.dp(32), ui.dp(32))
-				}
-				list.addView(ui.menuItem(label, icon, 12) { sheet.dismiss(); add(info) })
+		Collections.sort(widgets) { a, b -> a.first.lowercase().compareTo(b.first.lowercase()) }
+		widgets.forEach { (label, info) ->
+			val icon = ImageView(activity).apply {
+				setImageDrawable(info.loadIcon(activity, density))
+				layoutParams = LinearLayout.LayoutParams(ui.dp(32), ui.dp(32))
 			}
+			list.addView(ui.menuItem(label, icon, 12) { sheet.dismiss(); add(info) })
+		}
 		if (list.childCount == 0) list.addView(ui.text("No widgets installed").apply {
-			setPadding(ui.dp(24), ui.dp(16), ui.dp(24), ui.dp(16))
+			pad(24, 16, 24, 16)
 		})
 		sheet = ui.sheet(ui.vertical(
 			ui.sectionTitle("Add widget"),

@@ -16,8 +16,9 @@ import com.infesto.raindrop.util.deleteFontFile
 import com.infesto.raindrop.util.getInstalledApps
 import com.infesto.raindrop.util.importFontFile
 import com.infesto.raindrop.util.listFontFiles
+import com.infesto.raindrop.util.sortedByLabel
+import com.infesto.raindrop.util.toId
 import java.util.concurrent.Executors
-import kotlin.math.roundToInt
 
 /** Maximum length of custom app names and folder names. */
 const val MAX_NAME_LENGTH = 30
@@ -53,26 +54,26 @@ class LauncherModel private constructor(private val context: Context) {
 	private val repository = SettingsRepository(context) { if (!batching) reload() }
 
 	/** Installed apps with their system names. */
-	private var installedApps: List<AppInfo> = emptyList()
+	private var installedApps: List<AppInfo> = ArrayList()
 
 	/** Installed apps with custom names applied, sorted by the shown name. */
-	var allApps: List<AppInfo> = emptyList(); private set
-	var favorites: List<String> = emptyList(); private set
+	var allApps: List<AppInfo> = ArrayList(); private set
+	var favorites: List<String> = ArrayList(); private set
 	var hidden: Set<String> = HashSet(); private set
-	var folders: List<AppFolder> = emptyList(); private set
-	var favoriteItems: List<LauncherItem> = emptyList(); private set
+	var folders: List<AppFolder> = ArrayList(); private set
+	var favoriteItems: List<LauncherItem> = ArrayList(); private set
 
 	/** Visible apps plus all folders, sorted A-Z by label. */
-	var alphabeticalItems: List<LauncherItem> = emptyList(); private set
+	var alphabeticalItems: List<LauncherItem> = ArrayList(); private set
 
 	/** [alphabeticalItems] grouped by first letter. */
-	var letterGroups: List<Pair<Char, List<LauncherItem>>> = emptyList(); private set
+	var letterGroups: List<Pair<Char, List<LauncherItem>>> = ArrayList(); private set
 
-	private var folderItems: List<LauncherItem> = emptyList()
+	private var folderItems: List<LauncherItem> = ArrayList()
 
 	/** [letterGroups] with the hidden apps too, for managing them in the app list. */
 	fun letterGroupsWithHidden() = groupByLetter(
-		(allApps.map { LauncherItem.App(it) } + folderItems).sortedBy { it.label.lowercase() }
+		(allApps.map { LauncherItem.App(it) } + folderItems).sortedByLabel()
 	)
 
 	/** Where favorites start, in px from the top; negative means unset (see [homeAnchorY]). */
@@ -89,7 +90,7 @@ class LauncherModel private constructor(private val context: Context) {
 	var showHomeMedia = false; private set
 
 	/** Ids of the other apps' widgets on the home screen, in order. */
-	var homeWidgets: List<Int> = emptyList(); private set
+	var homeWidgets: List<Int> = ArrayList(); private set
 	var listStyle = ListStyle(); private set
 	var theme = ThemeSettings(); private set
 
@@ -97,10 +98,10 @@ class LauncherModel private constructor(private val context: Context) {
 	var wallpaperColor: FloatArray? = wallpaperHsl(context); private set
 
 	/** User-saved colors as "#RRGGBB". */
-	var savedColors: List<String> = emptyList(); private set
+	var savedColors: List<String> = ArrayList(); private set
 
 	/** File names of the user's font files. */
-	var fontFiles: List<String> = emptyList(); private set
+	var fontFiles: List<String> = ArrayList(); private set
 
 	init {
 		load()
@@ -151,7 +152,7 @@ class LauncherModel private constructor(private val context: Context) {
 		else installedApps.map { app ->
 			names[app.packageName]?.let { app.copy(label = it) } ?: app
 		}
-			.sortedBy { it.label.lowercase() }
+			.sortedByLabel()
 		favorites = repository.favorites()
 		hidden = repository.hidden()
 		folders = repository.folders()
@@ -174,28 +175,29 @@ class LauncherModel private constructor(private val context: Context) {
 
 		val foldersById = folders.associateBy { it.id }
 		favoriteItems = favorites.mapNotNull { entry ->
-			val folderId = entry.toIntOrNull()
+			val folderId = entry.toId()
 			if (folderId != null) foldersById[folderId]?.toItem()
 			else appsByPackage[entry]?.let { LauncherItem.App(it) }
 		}
 		val appItems = allApps.filter { it.packageName !in hidden }.map { LauncherItem.App(it) }
 		folderItems = folders.map { it.toItem() }
-		alphabeticalItems = (appItems + folderItems).sortedBy { it.label.lowercase() }
+		alphabeticalItems = (appItems + folderItems).sortedByLabel()
 		letterGroups = groupByLetter(alphabeticalItems)
 	}
 
 	/** Up to five apps matching [query], those starting with it first. */
 	fun search(query: String): List<AppInfo> {
-		if (query.isEmpty()) return emptyList()
-		// Lowercased contains rather than contains(ignoreCase = true), whose generic path pulls in
-		// Kotlin's range classes
+		if (query.isEmpty()) return ArrayList()
 		val lower = query.lowercase()
-		return allApps.filter { it.label.lowercase().contains(lower) }
-			.sortedWith(
-				compareByDescending<AppInfo> { it.label.startsWith(query, ignoreCase = true) }
-					.thenBy { it.label.lowercase() }
-			)
-			.take(5)
+		val starting = ArrayList<AppInfo>()
+		val containing = ArrayList<AppInfo>()
+		// Already in A-Z order
+		allApps.forEach {
+			val label = it.label.lowercase()
+			if (label.startsWith(lower)) starting += it else if (label.contains(lower)) containing += it
+		}
+		starting += containing
+		return if (starting.size > 5) starting.subList(0, 5) else starting
 	}
 
 	/** Reloads all apps, or with a [packageName] only that one (installed, changed or uninstalled). */
@@ -208,12 +210,12 @@ class LauncherModel private constructor(private val context: Context) {
 				// Merged here rather than on the worker, so it builds on the latest list
 				installedApps = if (packageName == null) loaded
 				else (installedApps.filter { it.packageName != packageName } + loaded)
-					.sortedBy { it.label.lowercase() }
+					.sortedByLabel()
 				// Drop uninstalled apps from favorites, hidden apps and folders
 				val installedPackages = installedApps.mapTo(HashSet()) { it.packageName }
 				batch {
 					repository.setFavorites(repository.favorites().filter {
-						it in installedPackages || it.toIntOrNull() != null
+						it in installedPackages || it.toId() != null
 					})
 					repository.setHidden(repository.hidden() intersect installedPackages)
 					repository.retainCustomNames(installedPackages)
@@ -244,7 +246,7 @@ class LauncherModel private constructor(private val context: Context) {
 		val folder = AppFolder(
 			id = (list.maxOfOrNull { it.id } ?: 0) + 1,
 			label = name.trim().take(MAX_NAME_LENGTH),
-			packageNames = listOfNotNull(packageName)
+			packageNames = if (packageName == null) ArrayList() else listOf(packageName)
 		)
 		val withoutApp = if (packageName == null) list
 		else list.map { it.copy(packageNames = it.packageNames - packageName) }
@@ -326,7 +328,7 @@ class LauncherModel private constructor(private val context: Context) {
 	 * pixels that are scaled away. Never under 32dp, the size of the fixed icons (folder picker).
 	 */
 	private fun iconSize(style: ListStyle) =
-		(32 * maxOf(style.appScale, 1f) * context.resources.displayMetrics.density).roundToInt()
+		Math.round(32 * maxOf(style.appScale, 1f) * context.resources.displayMetrics.density)
 
 	fun saveColor(hex: String) {
 		val colors = repository.savedColors()

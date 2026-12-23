@@ -43,6 +43,7 @@ sealed interface FontChoice {
  * Date format of the home screen clock. [localized] patterns are skeletons that are ordered and
  * spelled for the user's locale; the others are used as they are.
  */
+@Suppress("SpellCheckingInspection")
 enum class DateStyle(val pattern: String, val localized: Boolean) {
 	TEXT("EEEEMMMMd", true),
 	SHORT_TEXT("EEEMMMd", true),

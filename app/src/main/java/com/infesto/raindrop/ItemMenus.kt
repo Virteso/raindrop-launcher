@@ -8,6 +8,7 @@ import com.infesto.raindrop.ui.actionSheet
 import com.infesto.raindrop.ui.favoriteAction
 import com.infesto.raindrop.ui.folderPicker
 import com.infesto.raindrop.ui.nameDialog
+import com.infesto.raindrop.util.items
 import com.infesto.raindrop.util.openAppSettings
 import com.infesto.raindrop.util.uninstallApp
 
@@ -50,7 +51,7 @@ fun MainActivity.showAppMenu(app: AppInfo) {
 	) { model.toggleHidden(pkg) }
 
 	ui.actionSheet(
-		app.label, listOf(
+		app.label, items(
 			SheetAction(R.drawable.ic_delete, "Uninstall") { uninstallApp(this, pkg) },
 			rename,
 			folderAction,
@@ -65,7 +66,7 @@ fun MainActivity.showFolderMenu(folder: LauncherItem.Folder) {
 	val ui = ui()
 	val id = folder.folder.id
 	ui.actionSheet(
-		folder.label, listOf(
+		folder.label, items(
 			SheetAction(R.drawable.ic_delete, "Delete folder") { model.deleteFolder(id) },
 			SheetAction(R.drawable.ic_edit, "Rename folder") {
 				ui.nameDialog("Rename folder", folder.label, "Rename", { model.renameFolder(id, it) })

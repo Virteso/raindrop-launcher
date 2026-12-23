@@ -14,6 +14,7 @@ import com.infesto.raindrop.MainActivity
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.LauncherModel
 import com.infesto.raindrop.util.hasMediaAccess
+import com.infesto.raindrop.util.items
 import com.infesto.raindrop.util.openMediaAccessSettings
 import java.nio.charset.StandardCharsets
 
@@ -57,7 +58,7 @@ abstract class Screen(protected val activity: MainActivity) {
 		background = root
 		val titleBar = ui.horizontal(
 			ui.iconButton(R.drawable.ic_arrow_back, "Back") { activity.settings.pop() },
-			ui.text(title, 22f, singleLine = true).apply { setPadding(dp(8), 0, dp(8), 0) }.weighted()
+			ui.text(title, 22f, singleLine = true).apply { pad(8, 0, 8, 0) }.weighted()
 		).apply { setPadding(dp(4), activity.insetTop + dp(8), dp(8), dp(8)) }
 		if (action != null) titleBar.addView(action)
 		root.addView(titleBar)
@@ -103,7 +104,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 		val ui = activity.ui()
 		scaffold(
 			ui, "Raindrop Settings", scrollList(
-				ui, listOf(
+				ui, items(
 			ui.menuItem(
 				"Theme",
 				R.drawable.ic_brush
@@ -147,7 +148,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 		// Rechecked on every render, e.g. on return from the system settings where access is granted
 		val mediaAccess = hasMediaAccess(activity)
 		val items = ArrayList(
-			listOf(
+			items(
 			homePreview(ui),
 			// Opens the home screen in edit mode: move the favorites, reorder and remove them in place
 			ui.menuItem("Edit home screen", R.drawable.ic_home) { activity.editFavorites() },
@@ -203,7 +204,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 				showLabels,
 				showClock,
 				showMedia,
-				emptyList(),
+				ArrayList(),
 				activity.insetTop,
 				activity.insetBottom
 			)
@@ -226,7 +227,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 		}
 		val width = ((screenW - dp(32)) * 0.45f).toInt()
 		return FrameLayout(activity).apply {
-			setPadding(dp(16), dp(16), dp(16), dp(16))
+			pad(16, 16, 16, 16)
 			addView(
 				frame,
 				FrameLayout.LayoutParams(
@@ -277,9 +278,9 @@ class LicensesScreen(activity: MainActivity) : Screen(activity) {
 	override fun render() {
 		val ui = activity.ui()
 		fun paragraph(value: String, sizeSp: Float = 14f) = ui.text(value, sizeSp, ui.colors.onSurfaceVariant).apply {
-			setPadding(dp(16), dp(8), dp(16), dp(8))
+			pad(16, 8, 16, 8)
 		}
-		scaffold(ui, "Licenses", scrollList(ui, listOf(
+		scaffold(ui, "Licenses", scrollList(ui, items(
 			ui.sectionTitle("Icons"),
 			paragraph("The icons in the app are Material Icons by Google, licensed under the Apache License, Version 2.0 (below)."),
 			paragraph(

@@ -9,10 +9,10 @@ import com.infesto.raindrop.data.models.FontChoice
 import com.infesto.raindrop.data.models.ListFont
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.ThemeSettings
+import com.infesto.raindrop.util.clamp
 import com.infesto.raindrop.util.fontsDir
 import java.io.File
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** The (always dark) color roles used by the UI, named like Material's. ARGB ints. */
 class Colors(
@@ -35,7 +35,7 @@ class Colors(
 )
 
 fun withAlpha(color: Int, alpha: Float): Int =
-	((alpha * 255).roundToInt() shl 24) or (color and 0xFFFFFF)
+	(Math.round(alpha * 255) shl 24) or (color and 0xFFFFFF)
 
 /**
  * A dark scheme around the theme's single HSL color, built from lightness steps that roughly follow
@@ -51,7 +51,7 @@ fun colorsFor(settings: ThemeSettings): Colors {
 	fun muted(l: Float) = hsl(hue, saturation * 0.4f, l)
 	fun neutral(l: Float) = hsl(hue, saturation * 0.12f, l)
 	return Colors(
-		primary = accent(lightness.coerceIn(0.65f, 0.9f)),
+		primary = accent(lightness.clamp(0.65f, 0.9f)),
 		onPrimary = accent(0.15f),
 		primaryContainer = accent(0.28f),
 		onPrimaryContainer = accent(0.90f),
@@ -87,7 +87,7 @@ fun hsl(hue: Float, saturation: Float, lightness: Float): Int {
 		3, 4 -> c; 2, 5 -> x; else -> 0f
 	}
 
-	fun channel(v: Float) = ((v + m) * 255).roundToInt().coerceIn(0, 255)
+	fun channel(v: Float) = Math.round((v + m) * 255).clamp(0, 255)
 	return Color.rgb(channel(r), channel(g), channel(b))
 }
 
@@ -99,7 +99,11 @@ fun hslToHex(hue: Float, saturation: Float, lightness: Float): String =
 fun hexToHsl(hex: String): FloatArray? {
 	val digits = hex.trim().removePrefix("#")
 	if (digits.length != 6) return null
-	return colorToHsl(digits.toIntOrNull(16) ?: return null)
+	return try {
+		colorToHsl(Integer.parseInt(digits, 16))
+	} catch (_: NumberFormatException) {
+		null
+	}
 }
 
 /**
@@ -128,7 +132,7 @@ fun colorToHsl(rgb: Int): FloatArray {
 		g -> 60 * ((b - r) / d + 2)
 		else -> 60 * ((r - g) / d + 4)
 	}
-	return floatArrayOf((h + 360) % 360, s.coerceIn(0f, 1f), l)
+	return floatArrayOf((h + 360) % 360, s.clamp(0f, 1f), l)
 }
 
 /** Loaded fonts. Imported files never overwrite each other, so a file name always means the same font. */

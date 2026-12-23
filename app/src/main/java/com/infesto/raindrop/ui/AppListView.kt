@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.models.LauncherItem
+import com.infesto.raindrop.util.items
 
 /** Last entry of the side index: the settings section at the end of the app list. Drawn as a gear. */
 const val SETTINGS_MARK = '⚙'
@@ -74,13 +75,13 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 	private var pull = 0
 	private var pulled = false
 
-	private var entries: List<Entry> = emptyList()
+	private var entries: List<Entry> = ArrayList()
 
 	/**
 	 * Index of each letter group's header; the extra last one is the settings section's.
 	 * Index 0 is a spacer, so early letters can be scrolled down to the scrub anchor.
 	 */
-	var headerIndices: List<Int> = emptyList()
+	var headerIndices: List<Int> = ArrayList()
 		private set
 	private var leadingSpace = 0
 	private var groups: List<Pair<Char, List<LauncherItem>>>? = null
@@ -300,7 +301,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		private const val PULL_DISTANCE_DP = 40
 
 		/** The settings section's shortcuts; the first one enters or leaves manage mode. */
-		fun settingsActions(managing: Boolean, onManage: () -> Unit, onSettings: () -> Unit, onInfo: () -> Unit) = listOf(
+		fun settingsActions(managing: Boolean, onManage: () -> Unit, onSettings: () -> Unit, onInfo: () -> Unit) = items(
 			ListAction("Raindrop settings", R.drawable.ic_settings, onSettings),
 			ListAction("Raindrop app info", R.drawable.ic_info, onInfo),
 			ListAction(if (managing) "Done managing apps" else "Manage apps", if (managing) R.drawable.ic_check else R.drawable.ic_edit, onManage),

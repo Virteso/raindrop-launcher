@@ -13,6 +13,9 @@ import com.infesto.raindrop.data.models.IconShape
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.SystemBarIcons
 import com.infesto.raindrop.data.models.ThemeSettings
+import com.infesto.raindrop.util.items
+import com.infesto.raindrop.util.toId
+import com.infesto.raindrop.util.without
 
 /**
  * All launcher settings, stored as plain SharedPreferences. Lists are comma-separated strings.
@@ -93,7 +96,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 	fun showHomeIndex(): Boolean = prefs.getBoolean(SHOW_HOME_INDEX, true)
 	fun showHomeClock(): Boolean = prefs.getBoolean(SHOW_HOME_CLOCK, false)
 	fun showHomeMedia(): Boolean = prefs.getBoolean(SHOW_HOME_MEDIA, false)
-	fun homeWidgets(): List<Int> = prefs.list(HOME_WIDGETS).mapNotNull { it.toIntOrNull() }
+	fun homeWidgets(): List<Int> = prefs.list(HOME_WIDGETS).mapNotNull { it.toId() }
 	fun mediaPromptShown(): Boolean = prefs.getBoolean(MEDIA_PROMPT_SHOWN, false)
 	fun listStyle(): ListStyle {
 		val p = prefs
@@ -157,7 +160,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		val parts = TextUtils.split(prefs.getString(WIDGET_PLACE_PREFIX + key, null) ?: return null, ",")
 		if (parts.size != 4) return null
 		val place = IntArray(4)
-		for (i in 0 until 4) place[i] = parts[i].toIntOrNull() ?: return null
+		for (i in 0 until 4) place[i] = parts[i].toId() ?: return null
 		return place
 	}
 
@@ -204,7 +207,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 
 	/** Switches back to the default font wherever [fileName] is chosen (e.g. it was deleted). */
 	fun clearFontIfChosen(fileName: String) = edit {
-		listOf(LIST_FONT, INDEX_FONT, CLOCK_FONT, DATE_FONT).forEach { key ->
+		items(LIST_FONT, INDEX_FONT, CLOCK_FONT, DATE_FONT).forEach { key ->
 			if (prefs.getString(key, null) == FontChoice.File(fileName).id) putString(
 				key,
 				FontChoice.Default.id
@@ -237,9 +240,9 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 	/** Deletes a folder, removes it from favorites and unhides its apps so they return to the main list. */
 	fun deleteFolder(folderId: Int) = edit {
 		val folders = readFolders()
-		val apps = folders.firstOrNull { it.id == folderId }?.packageNames.orEmpty()
+		val apps = folders.firstOrNull { it.id == folderId }?.packageNames ?: ArrayList()
 		writeFolders(folders.filterNot { it.id == folderId })
-		putStringSet(HIDDEN, prefs.set(HIDDEN) - apps.toSet())
+		putStringSet(HIDDEN, prefs.set(HIDDEN).without(apps))
 		putList(FAVORITES, prefs.list(FAVORITES) - folderId.toString())
 	}
 
@@ -273,7 +276,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 	private fun SharedPreferences.Editor.writeFolders(folders: List<AppFolder>) {
 		val newIds = folders.mapTo(HashSet()) { it.id.toString() }
 		// Drop the keys of deleted folders
-		(prefs.set(FOLDER_IDS) - newIds).forEach { stale ->
+		prefs.set(FOLDER_IDS).without(newIds).forEach { stale ->
 			val id = stale.toInt()
 			remove(folderNameKey(id))
 			remove(folderAppsKey(id))

@@ -6,6 +6,7 @@ import android.widget.FrameLayout
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.ui.Popups
 import com.infesto.raindrop.ui.Screen
+import java.util.Collections
 
 /**
  * The settings screen, a stack shown over the [launcher]. The launcher stays laid out (only
@@ -53,7 +54,8 @@ class SettingsPage(private val activity: MainActivity, private val launcher: Vie
 	}
 
 	fun close() {
-		val left = screens.reversed()
+		val left = ArrayList(screens)
+		Collections.reverse(left)
 		screens.clear()
 		left.forEach { it.onLeave() }
 		view.removeAllViews()

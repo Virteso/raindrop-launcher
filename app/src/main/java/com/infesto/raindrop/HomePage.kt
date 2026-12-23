@@ -12,6 +12,8 @@ import com.infesto.raindrop.ui.MediaView
 import com.infesto.raindrop.ui.SettingsScreen
 import com.infesto.raindrop.ui.WidgetPlace
 import com.infesto.raindrop.ui.homeMenu
+import com.infesto.raindrop.util.clamp
+import com.infesto.raindrop.util.toId
 
 /** Range the favorites start position can be set to (percent of the screen height from the top). */
 private const val HOME_ANCHOR_MIN = 5
@@ -27,8 +29,8 @@ data class HomePosition(val anchorY: Int, val sideInset: Int) {
 		// The side inset grows away from the start edge, which is the right edge when mirrored
 		val sideDelta = if (mirrored) -dx else dx
 		return HomePosition(
-			anchorY = (anchorY + dy).coerceIn(height * HOME_ANCHOR_MIN / 100, height * HOME_ANCHOR_MAX / 100),
-			sideInset = (sideInset + sideDelta).coerceIn(0, width * HOME_SIDE_INSET_MAX / 100)
+			anchorY = (anchorY + dy).clamp(height * HOME_ANCHOR_MIN / 100, height * HOME_ANCHOR_MAX / 100),
+			sideInset = (sideInset + sideDelta).clamp(0, width * HOME_SIDE_INSET_MAX / 100)
 		)
 	}
 }
@@ -87,7 +89,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 	private fun startWidgetEdit(key: String) {
 		val maxBottom = activity.screenHeight * HOME_ANCHOR_MAX / 100 - activity.insetTop
 		val started = view.startWidgetEdit(key, { limits(key, it) }, maxBottom, { place ->
-			val gone = key.toIntOrNull()?.let { it !in activity.model.homeWidgets } ?: false
+			val gone = key.toId()?.let { it !in activity.model.homeWidgets } ?: false
 			if (!gone) {
 				val density = activity.resources.displayMetrics.density
 				activity.model.setWidgetPlace(key, place?.let { p ->
@@ -102,7 +104,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 	/** Takes the widget with [key] off the home screen (the clock and media controls get turned off). */
 	private fun removeWidget(key: String) {
 		val model = activity.model
-		val id = key.toIntOrNull()
+		val id = key.toId()
 		if (id != null) {
 			appWidgets.remove(id)
 		} else {
@@ -124,7 +126,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 	/** [view]'s size limits as the widget editor takes them (see AppWidgets.sizeLimits). */
 	private fun limits(key: String, view: View): IntArray {
 		val maxHeight = activity.screenHeight / 2
-		key.toIntOrNull()?.let { return appWidgets.sizeLimits(it, view, maxHeight) }
+		key.toId()?.let { return appWidgets.sizeLimits(it, view, maxHeight) }
 		// The clock and media controls: at least their natural size (the media's buttons)
 		view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
 		val minWidth = (view as? MediaView)?.minimumContentWidth ?: view.measuredWidth

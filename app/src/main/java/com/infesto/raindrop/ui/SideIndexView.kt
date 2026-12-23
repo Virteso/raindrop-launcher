@@ -9,7 +9,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import com.infesto.raindrop.R
-import kotlin.math.roundToInt
+import com.infesto.raindrop.util.clamp
 
 private const val SCRUBBER_WIDTH = 48
 private const val OPPOSITE_SCRUBBER_WIDTH = 24
@@ -35,7 +35,7 @@ fun listStartPadding(context: Context, sideInset: Int): Int =
  * navigation, the system back gesture still gets touches that start in the outermost ~20dp.
  */
 class SideIndexView(context: Context) : View(context) {
-	var letters: List<Char> = emptyList()
+	var letters: List<Char> = ArrayList()
 		set(value) {
 			if (value != field) {
 				field = value
@@ -127,8 +127,8 @@ class SideIndexView(context: Context) : View(context) {
 	private fun select(y: Float) {
 		val h = height - topSpace - bottomSpace
 		if (h <= 0 || letters.isEmpty()) return
-		fingerY = (y - topSpace).coerceIn(0f, h.toFloat())
-		val index = (fingerY / h * letters.size).toInt().coerceIn(0, letters.lastIndex)
+		fingerY = (y - topSpace).clamp(0f, h.toFloat())
+		val index = (fingerY / h * letters.size).toInt().clamp(0, letters.lastIndex)
 		invalidate()
 		if (index != active) {
 			active = index
@@ -194,10 +194,10 @@ class SideIndexView(context: Context) : View(context) {
 	private fun drawGear(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
 		val half = size / 2
 		gear.setBounds(
-			(cx - half).roundToInt(),
-			(cy - half).roundToInt(),
-			(cx + half).roundToInt(),
-			(cy + half).roundToInt()
+			Math.round(cx - half),
+			Math.round(cy - half),
+			Math.round(cx + half),
+			Math.round(cy + half)
 		)
 		gear.setTint(color)
 		gear.draw(canvas)

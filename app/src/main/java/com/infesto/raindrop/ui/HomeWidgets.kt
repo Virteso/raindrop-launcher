@@ -39,7 +39,6 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.View.OnLayoutChangeListener
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
@@ -50,7 +49,9 @@ import android.widget.SeekBar
 import android.widget.TextView
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.models.DateStyle
+import com.infesto.raindrop.util.clamp
 import com.infesto.raindrop.util.hasMediaAccess
+import com.infesto.raindrop.util.items
 import com.infesto.raindrop.util.mediaListenerComponent
 import java.util.Date
 import java.util.Locale
@@ -82,7 +83,7 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 		orientation = VERTICAL
 		// To the layout's start (right when mirrored), not by each text's own direction
 		textAlignment = TEXT_ALIGNMENT_VIEW_START
-		setPadding(context.dp(16), context.dp(8), context.dp(16), context.dp(8))
+		pad(16, 8, 16, 8)
 		addView(time)
 		addView(date)
 		if (interactive) {
@@ -201,7 +202,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 		clipToRoundRect(context.dpf(16f))
 		foreground = ripple()
 		val d = context.dp(8)
-		setPadding(context.dp(12), context.dp(12), context.dp(12), context.dp(4))
+		pad(12, 12, 12, 4)
 		layoutParams = lp().apply { setMargins(d, context.dp(4), d, context.dp(4)) }
 		// Takes the extra height when it's made taller, so the controls stay at the bottom
 		addView(LinearLayout(context).apply {
@@ -215,7 +216,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 		// Time runs left to right in the mirrored layout too
 		seekRow.layoutDirection = LAYOUT_DIRECTION_LTR
 		seekRow.gravity = Gravity.CENTER_VERTICAL
-		seekRow.setPadding(context.dp(4), 0, context.dp(4), 0)
+		seekRow.pad(4, 0, 4, 0)
 		seekBar.setPadding(context.dp(12), d, context.dp(12), d)
 		seekBar.contentDescription = "Position"
 		seekRow.addView(elapsed)
@@ -232,10 +233,10 @@ class MediaView(context: Context) : LinearLayout(context) {
 		}
 		next = addButton(R.drawable.ic_next, "Next") { it.transportControls.skipToNext() }
 		extraEnd = addButton()
-		listOf(extraStart, extraEnd).forEach {
+		items(extraStart, extraEnd).forEach {
 			// The apps' icons come in any size
 			it.scaleType = ImageView.ScaleType.FIT_CENTER
-			it.setPadding(0, context.dp(12), 0, context.dp(12))
+			it.pad(0, 12, 0, 12)
 		}
 		addView(buttonRow, lp())
 		setOnClickListener { watcher.controller?.let(::openPlayer) }
@@ -344,7 +345,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 	fun setLook(look: Look) {
 		if (this.look === look) return
 		this.look = look
-		listOf(title, artist, elapsed, total).forEach { it.typeface = look.appFont }
+		items(title, artist, elapsed, total).forEach { it.typeface = look.appFont }
 		applyColors()
 	}
 
@@ -356,9 +357,9 @@ class MediaView(context: Context) : LinearLayout(context) {
 		else withAlpha(hsl(hsl[0], hsl[1] * 0.5f, 0.08f), 0.65f)
 		val accent = if (hsl == null) colors.primary else hsl(hsl[0], hsl[1], 0.8f)
 		title.setTextColor(colors.onBackground)
-		listOf(artist, elapsed, total).forEach { it.setTextColor(colors.onSurfaceVariant) }
+		items(artist, elapsed, total).forEach { it.setTextColor(colors.onSurfaceVariant) }
 		val tint = ColorStateList.valueOf(colors.onBackground)
-		listOf(extraStart, previous, playPause, next, extraEnd).forEach { it.imageTintList = tint }
+		items(extraStart, previous, playPause, next, extraEnd).forEach { it.imageTintList = tint }
 		seekBar.progressTintList = ColorStateList.valueOf(accent)
 		seekBar.thumbTintList = ColorStateList.valueOf(accent)
 		seekBar.progressBackgroundTintList = tint
@@ -467,7 +468,7 @@ private class MediaWatcher(private val context: Context, private val onChange: (
 
 	private val sessionManager = context.getSystemService(MediaSessionManager::class.java)
 	private val handler = Handler(Looper.getMainLooper())
-	private var controllers: List<MediaController> = emptyList()
+	private var controllers: List<MediaController> = ArrayList()
 	private var listening = false
 
 	private val callback = object : MediaController.Callback() {
@@ -476,7 +477,7 @@ private class MediaWatcher(private val context: Context, private val onChange: (
 		override fun onSessionDestroyed() = update()
 	}
 	private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
-		setControllers(list.orEmpty())
+		setControllers(list ?: ArrayList())
 	}
 
 	fun start() {
@@ -503,7 +504,7 @@ private class MediaWatcher(private val context: Context, private val onChange: (
 		if (listening) sessionManager.removeOnActiveSessionsChangedListener(sessionsListener)
 		listening = false
 		controllers.forEach { it.unregisterCallback(callback) }
-		controllers = emptyList()
+		controllers = ArrayList()
 	}
 
 	private fun setControllers(list: List<MediaController>) {
@@ -590,7 +591,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 
 	/** The shown widget's index in [pages]; fractional while dragging or settling. */
 	private var position = 0f
-	private var pages: List<View> = emptyList()
+	private var pages: List<View> = ArrayList()
 
 	/** To show at the next layout (one just added). */
 	private var toShow: View? = null
@@ -629,7 +630,8 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 
 	@SuppressLint("DrawAllocation") // A small object per widget; the places are handed out, so not reused
 	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-		val visible = (0 until childCount).map(::getChildAt).filter { it.visibility != GONE }
+		val visible = ArrayList<View>()
+		for (i in 0 until childCount) getChildAt(i).let { if (it.visibility != GONE) visible += it }
 		if (visible != pages) {
 			val shown = current
 			val appeared = preferred?.takeIf { it in visible && it !in pages }
@@ -648,12 +650,12 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 		val inner = width - paddingLeft - paddingRight
 		slotWidth = inner
 		val column = inner - 2 * inset
-		laidOut.keys.retainAll(pages.toSet())
+		laidOut.keys.retainAll(pages)
 		var bottom = 0
 		pages.forEach {
 			val p = it.layoutParams as MarginLayoutParams
 			val place = places[it]
-			val w = (place?.width ?: (column - p.leftMargin - p.rightMargin)).coerceIn(1, maxOf(1, slotWidth))
+			val w = (place?.width ?: (column - p.leftMargin - p.rightMargin)).clamp(1, maxOf(1, slotWidth))
 			val heightSpec = when {
 				place != null -> MeasureSpec.makeMeasureSpec(place.height, MeasureSpec.EXACTLY)
 				p.height >= 0 -> MeasureSpec.makeMeasureSpec(p.height, MeasureSpec.EXACTLY)
@@ -662,9 +664,9 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 			it.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightSpec)
 			val h = it.measuredHeight
 			// By default, just above the favorites, as before widgets could be placed
-			val x = (place?.x ?: (inset + p.marginStart)).coerceIn(0, maxOf(0, slotWidth - w))
+			val x = (place?.x ?: (inset + p.marginStart)).clamp(0, maxOf(0, slotWidth - w))
 			// (one that needs more than its saved height grows upwards)
-			val y = maxOf(minTop, place?.let { it.y + it.height - h } ?: (anchor - paddingBottom - h - p.bottomMargin))
+			val y = maxOf(minTop, place?.let { it -> it.y + it.height - h } ?: (anchor - paddingBottom - h - p.bottomMargin))
 			laidOut[it] = WidgetPlace(x, y, w, h)
 			bottom = maxOf(bottom, y + h)
 		}
@@ -680,7 +682,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 			val y = paddingTop + place.y
 			it.layout(x, y, x + place.width, y + place.height)
 		}
-		if (!dragging && settling?.isRunning != true) position = Math.round(position.coerceIn(0f, last)).toFloat()
+		if (!dragging && settling?.isRunning != true) position = Math.round(position.clamp(0f, last)).toFloat()
 		place()
 	}
 
@@ -723,7 +725,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 			MotionEvent.ACTION_MOVE -> {
 				if (!dragging && isSideways(event)) startDrag()
 				if (dragging && width > 0) {
-					position = (position - (event.x - lastX) / width * direction).coerceIn(0f, last)
+					position = (position - (event.x - lastX) / width * direction).clamp(0f, last)
 					lastX = event.x
 					place()
 					return true
@@ -769,7 +771,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 			speed > minFling -> ceil(position)
 			speed < -minFling -> floor(position)
 			else -> Math.round(position).toFloat()
-		}.coerceIn(0f, last)
+		}.clamp(0f, last)
 		settling = ValueAnimator.ofFloat(position, target).apply {
 			duration = 200
 			interpolator = DecelerateInterpolator()
@@ -906,7 +908,7 @@ class WidgetHostView(context: Context) : AppWidgetHostView(context) {
 		val density = resources.displayMetrics.density
 		val width = (width / density).toInt()
 		val height = (height / density).toInt()
-		// Hidden or not laid out yet: a zero size crashes some widgets (VLC), keep the last one
+		// Hidden or not laid out yet: zero size crashes some widgets (VLC), keep the last one
 		if (width > 0 && height > 0) updateAppWidgetSize(null, width, height, width, height)
 	}
 }
@@ -1097,10 +1099,10 @@ class WidgetEditor(context: Context) : FrameLayout(context) {
 		val slot = pager.slotWidth
 		if (moving) {
 			val center = maxOf(0, slot - start.width) / 2
-			var x = (start.x + dx).coerceIn(0, maxOf(0, slot - start.width))
+			var x = (start.x + dx).clamp(0, maxOf(0, slot - start.width))
 			// Snaps to the middle of the screen
 			if (abs(x - center) < context.dp(8)) x = center
-			val y = (start.y + dy).coerceIn(pager.minTop, maxOf(pager.minTop, maxBottom - start.height))
+			val y = (start.y + dy).clamp(pager.minTop, maxOf(pager.minTop, maxBottom - start.height))
 			return WidgetPlace(x, y, start.width, start.height)
 		}
 		var left = start.x
@@ -1178,7 +1180,7 @@ class WidgetEditor(context: Context) : FrameLayout(context) {
 			val canvas = Canvas(bitmap)
 			canvas.scale(0.25f, 0.25f)
 			view.draw(canvas)
-		} catch (e: RuntimeException) {
+		} catch (_: RuntimeException) {
 			// e.g. a hardware bitmap in another app's widget, which can't be drawn this way
 			bitmap.recycle()
 			return false
@@ -1230,7 +1232,7 @@ class WidgetEditor(context: Context) : FrameLayout(context) {
 		val h = context.dp(48)
 		val gap = context.dpf(16f)
 		val end = if (layoutDirection == LAYOUT_DIRECTION_RTL) bounds.left else bounds.right - w
-		buttons.translationX = end.coerceIn(0f, (width - w).toFloat())
+		buttons.translationX = end.clamp(0f, (width - w).toFloat())
 		buttons.translationY = if (bounds.top - gap - h >= 0) bounds.top - gap - h else bounds.bottom + gap
 	}
 }

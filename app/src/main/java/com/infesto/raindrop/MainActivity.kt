@@ -35,6 +35,7 @@ import com.infesto.raindrop.util.applySystemBarIcons
 import com.infesto.raindrop.util.hasMediaAccess
 import com.infesto.raindrop.util.isDefaultLauncher
 import com.infesto.raindrop.util.isLauncherChange
+import com.infesto.raindrop.util.items
 import com.infesto.raindrop.util.launchApp
 import com.infesto.raindrop.util.openHomeSettings
 import com.infesto.raindrop.util.openMediaAccessSettings
@@ -187,7 +188,7 @@ class MainActivity : Activity() {
 		home = HomePage(this, callbacks)
 
 		// Later children are drawn on top; the shown view is raised above the rest (see show)
-		listOf(search.list, appList.list, home.view).forEach {
+		items(search.list, appList.list, home.view).forEach {
 			launcher.addView(it, fill())
 			it.alpha = 0f
 			it.visibility = View.INVISIBLE

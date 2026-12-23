@@ -18,6 +18,7 @@ import com.infesto.raindrop.ui.circleRipple
 import com.infesto.raindrop.ui.dp
 import com.infesto.raindrop.ui.dpf
 import com.infesto.raindrop.ui.layoutDirection
+import com.infesto.raindrop.ui.pad
 import com.infesto.raindrop.ui.roundRect
 import com.infesto.raindrop.ui.setCursorColor
 import com.infesto.raindrop.ui.withAlpha
@@ -30,7 +31,7 @@ class SearchPage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 		hint = "Search apps..."
 		setSingleLine()
 		background = null
-		setPaddingRelative(activity.dp(52), 0, activity.dp(52), 0)
+		pad(52, 0, 52, 0)
 		gravity = Gravity.CENTER_VERTICAL
 		afterTextChanged { update() }
 	}

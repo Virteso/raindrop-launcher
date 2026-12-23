@@ -45,7 +45,7 @@ class AppListPage(private val activity: MainActivity, callbacks: ItemCallbacks) 
 		private set
 
 	/** The side index entries: favorites, the letters, settings. */
-	var letters: List<Char> = emptyList()
+	var letters: List<Char> = ArrayList()
 		private set
 
 	/** Where the favorites start (px from the top); scrubbing puts each letter's first app here. */

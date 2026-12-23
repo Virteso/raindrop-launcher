@@ -28,7 +28,7 @@ fun getInstalledApps(context: Context, iconSize: Int, packageName: String? = nul
 				it.activityInfo.packageName,
 				it.loadIcon(pm).toUnmaskedBitmap(iconSize)
 			)
-		}.sortedBy { it.label.lowercase() }
+		}.sortedByLabel()
 }
 
 /**

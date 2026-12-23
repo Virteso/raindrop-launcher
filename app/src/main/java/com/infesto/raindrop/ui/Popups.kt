@@ -119,7 +119,7 @@ fun favoriteAction(isFavorite: Boolean, run: () -> Unit) = SheetAction(
  */
 fun Ui.actionSheet(title: String, actions: List<SheetAction>, onLauncherSettings: () -> Unit) {
 	lateinit var dialog: Popup
-	val row = horizontal().apply { setPadding(dp(16), 0, dp(16), 0) }
+	val row = horizontal().apply { pad(16, 0, 16, 0) }
 	actions.forEach { action ->
 		val button = if (action.badge == 0) {
 			iconButton(action.icon, action.description) { dialog.dismiss(); action.run() }
@@ -134,7 +134,7 @@ fun Ui.actionSheet(title: String, actions: List<SheetAction>, onLauncherSettings
 	}
 	val titleView = text(title, 16f, typeface = Fonts.medium, singleLine = true).apply {
 		gravity = Gravity.CENTER_HORIZONTAL
-		setPadding(dp(24), dp(4), dp(24), dp(4))
+		pad(24, 4, 24, 4)
 	}
 	dialog = sheet(
 		vertical(
@@ -188,7 +188,7 @@ fun Ui.folderDialog(
 					14f,
 					colors.onSurfaceVariant
 				).apply {
-					setPadding(dp(24), dp(8), dp(24), dp(8))
+					pad(24, 8, 24, 8)
 				})
 		}
 		folder.apps.forEach { app ->
@@ -225,7 +225,7 @@ fun Ui.folderPicker(
 	var hide = false
 	fun pickerRow(label: String, icon: View, onClick: () -> Unit) =
 		horizontal(icon, space(16), text(label, singleLine = true)).apply {
-			setPadding(dp(24), dp(10), dp(24), dp(10))
+			pad(24, 10, 24, 10)
 			clickable { dialog.dismiss(); onClick() }
 		}
 
@@ -245,7 +245,7 @@ fun Ui.folderPicker(
 		val box = checkBox(false)
 		body.addView(divider())
 		body.addView(horizontal(box, space(8), text("Hide app from app list")).apply {
-			setPadding(dp(16), 0, dp(24), 0)
+			pad(16, 0, 24, 0)
 			clickable {
 				box.toggle()
 				hide = box.isChecked
@@ -269,7 +269,7 @@ fun Ui.nameDialog(
 	allowBlank: Boolean = false
 ) {
 	lateinit var dialog: Popup
-	val counter = text("", 12f, colors.onSurfaceVariant).apply { setPadding(dp(16), dp(4), 0, 0) }
+	val counter = text("", 12f, colors.onSurfaceVariant).apply { pad(16, 4, 0, 0) }
 	val field = textField(initialName.take(MAX_NAME_LENGTH), placeholder).apply {
 		filters = arrayOf(InputFilter.LengthFilter(MAX_NAME_LENGTH))
 		inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -292,7 +292,7 @@ fun Ui.nameDialog(
 	field.setOnEditorActionListener { _, _, _ -> done(); true }
 	field.afterTextChanged { update() }
 	update()
-	val body = vertical(field, counter).apply { setPadding(dp(24), 0, dp(24), 0) }
+	val body = vertical(field, counter).apply { pad(24, 0, 24, 0) }
 	dialog = this.dialog(title, body, textButton("Cancel") { dialog.dismiss() }, confirm)
 	field.setSelection(field.text.length)
 	field.requestFocus()
@@ -308,7 +308,7 @@ fun Ui.textField(value: String, hint: String) = EditText(context).apply {
 	setTextColor(colors.onBackground)
 	setHintTextColor(colors.onSurfaceVariant)
 	background = roundRect(Color.TRANSPARENT, dpf(4f), colors.outline, dp(1))
-	setPadding(dp(16), dp(14), dp(16), dp(14))
+	pad(16, 14, 16, 14)
 	setCursorColor(colors.primary)
 }
 
@@ -330,7 +330,7 @@ fun Ui.mediaAccessDialog(onAllow: () -> Unit) = confirmDialog(
 /** A dialog with a [message] and two buttons: [cancel] just closes it, [confirm] closes it and runs [onConfirm]. */
 private fun Ui.confirmDialog(title: String, message: String, cancel: String, confirm: String, onConfirm: () -> Unit) {
 	lateinit var dialog: Popup
-	val body = text(message, 14f, colors.onSurfaceVariant).apply { setPadding(dp(24), 0, dp(24), 0) }
+	val body = text(message, 14f, colors.onSurfaceVariant).apply { pad(24, 0, 24, 0) }
 	dialog = this.dialog(
 		title, body,
 		textButton(cancel) { dialog.dismiss() },

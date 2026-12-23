@@ -1,11 +1,11 @@
 package com.infesto.raindrop.data.models
 
+import com.infesto.raindrop.util.Labeled
+
 /**
  * An entry displayed in an app list: either a single app or a folder of apps.
  */
-sealed interface LauncherItem {
-	val label: String
-
+sealed interface LauncherItem : Labeled {
 	/** How it's stored in the favorites: the package name, or the folder id (never a package name). */
 	val key: String
 

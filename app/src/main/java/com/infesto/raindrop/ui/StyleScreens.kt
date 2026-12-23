@@ -24,7 +24,6 @@ import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.SystemBarIcons
 import com.infesto.raindrop.data.models.ThemeSettings
 import java.util.Date
-import kotlin.math.roundToInt
 
 /*
  * Look settings, split into Theme, Alphabet, Apps and Clock screens. Each shows a live preview and
@@ -89,8 +88,9 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 		val rows = ui.vertical()
 		model.letterGroups.firstOrNull()?.let { (letter, groupItems) ->
 			rows.addView(ItemRow(activity).apply { bindHeader(letter.toString(), look) })
-			groupItems.take(3)
-				.forEach { item -> rows.addView(ItemRow(activity).apply { bindItem(item, look) }) }
+			for (i in 0 until minOf(3, groupItems.size)) {
+				rows.addView(ItemRow(activity).apply { bindItem(groupItems[i], look) })
+			}
 		}
 		frame.addView(
 			rows,
@@ -107,7 +107,7 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 					letter.toString(), (if (active) 16f else 11f) * look.style.indexScale,
 					if (active) look.colors.primary else withAlpha(look.colors.onBackground, 0.7f),
 					if (active) look.indexFontBold else look.indexFont
-				).apply { setPadding(0, dp(2), 0, dp(2)) })
+				).apply { pad(0, 2, 0, 2) })
 		}
 		frame.addView(letters, lp(dp(40), LinearLayout.LayoutParams.WRAP_CONTENT))
 		return frame
@@ -117,7 +117,7 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 		orientation = LinearLayout.HORIZONTAL
 		gravity = Gravity.CENTER_VERTICAL
 		background = roundRect(Color.TRANSPARENT, dpf(12f), look.colors.outline, dp(1))
-		setPadding(0, dp(8), 0, dp(8))
+		pad(0, 8, 0, 8)
 		layoutParams = FrameLayout.LayoutParams(
 			FrameLayout.LayoutParams.MATCH_PARENT,
 			FrameLayout.LayoutParams.WRAP_CONTENT
@@ -248,7 +248,7 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
 			save.alpha = if (save.isEnabled) 1f else 0.38f
 			updating = true
 			if (!fromField) field.setText(hex())
-			sliders.forEach { (bar, value) -> bar.progress = (value() * bar.max).roundToInt() }
+			sliders.forEach { (bar, value) -> bar.progress = Math.round(value() * bar.max) }
 			updating = false
 			updatePreview()
 		}
@@ -275,7 +275,7 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
 				bar.weighted(),
 				valueText.apply {
 					layoutParams = lp(dp(44), LinearLayout.LayoutParams.WRAP_CONTENT)
-					setPadding(dp(8), 0, 0, 0)
+					pad(8, 0, 0, 0)
 				}
 			).apply { minimumHeight = dp(48) }
 		}
@@ -296,17 +296,17 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
 		}
 
 		val column = ui.vertical(ui.horizontal(swatch, field, save))
-		column.setPadding(dp(24), dp(8), dp(24), dp(8))
+		column.pad(24, 8, 24, 8)
 		column.addView(
 			slider(
 			"Hue",
-			{ "${theme.hue.roundToInt()}°" },
+			{ "${Math.round(theme.hue)}°" },
 			360f,
 			{ theme.hue }) { theme = theme.copy(hue = it) })
 		column.addView(
 			slider(
 			"Saturation",
-			{ "${(theme.saturation * 100).roundToInt()}%" },
+			{ "${Math.round(theme.saturation * 100)}%" },
 			1f,
 			{ theme.saturation }) {
 			theme = theme.copy(saturation = it)
@@ -314,7 +314,7 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
 		column.addView(
 			slider(
 			"Lightness",
-			{ "${(theme.lightness * 100).roundToInt()}%" },
+			{ "${Math.round(theme.lightness * 100)}%" },
 			1f,
 			{ theme.lightness }) {
 			theme = theme.copy(lightness = it)
@@ -323,12 +323,14 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
 		// The wallpaper's color first (choosing it makes the theme follow the wallpaper again)
 		val wallpaper = model.wallpaperColor
 		val wallpaperHex = wallpaper?.let { hslToHex(it[0], it[1], it[2]) }
-		val swatches = (listOfNotNull(wallpaperHex) + model.savedColors).distinct()
+		val swatches = LinkedHashSet<String>()
+		if (wallpaperHex != null) swatches += wallpaperHex
+		swatches.addAll(model.savedColors)
 		if (swatches.isNotEmpty()) {
 			val caption =
 				if (model.savedColors.isEmpty()) "Wallpaper color" else "Wallpaper and saved colors (long-press to remove)"
 			column.addView(ui.text(caption, 14f, ui.colors.onSurfaceVariant).apply {
-				setPadding(0, dp(8), 0, dp(8))
+				pad(0, 8, 0, 8)
 			})
 			val row = ui.horizontal()
 			swatches.forEach { saved ->

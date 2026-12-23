@@ -20,7 +20,6 @@ import com.infesto.raindrop.data.models.ListStyle
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.pow
-import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
 
@@ -32,7 +31,7 @@ const val LETTER_HEADER_HEIGHT = 40
 
 /** Height (px) of an app/folder row, or of a letter [header], at the app [scale]. */
 fun rowHeight(context: Context, scale: Float, header: Boolean = false): Int =
-	(context.resources.displayMetrics.density * (if (header) LETTER_HEADER_HEIGHT else ITEM_ROW_HEIGHT) * scale).roundToInt()
+	Math.round(context.resources.displayMetrics.density * (if (header) LETTER_HEADER_HEIGHT else ITEM_ROW_HEIGHT) * scale)
 
 interface ItemCallbacks {
 	fun onApp(app: AppInfo)
@@ -289,9 +288,9 @@ class ItemRow(context: Context) : View(context) {
 				)
 
 			null -> drawable?.let {
-				val size = (24 * density).roundToInt()
-				val l = (left + (iconSize - size) / 2).roundToInt()
-				val t = (top + (iconSize - size) / 2).roundToInt()
+				val size = Math.round(24 * density)
+				val l = Math.round(left + (iconSize - size) / 2)
+				val t = Math.round(top + (iconSize - size) / 2)
 				it.setBounds(l, t, l + size, t + size)
 				it.setTint(colors.onBackground)
 				it.draw(canvas)

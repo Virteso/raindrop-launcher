@@ -33,13 +33,20 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
-import kotlin.math.roundToInt
 
 /*
  * Small helpers for building the UI in code with framework views (no layout XML, no libraries).
  */
 
-fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
+/** (size) The system's own conversion (of a dimension resource): a plain call, as this ends up at every use. */
+fun Context.dp(value: Int): Int = TypedValue.complexToDimensionPixelSize(
+	(value shl TypedValue.COMPLEX_MANTISSA_SHIFT) or TypedValue.COMPLEX_UNIT_DIP, resources.displayMetrics
+)
+
+/** [View.setPadding] in dp. (size) One call instead of up to four conversions at every use. */
+fun View.pad(left: Int, top: Int, right: Int, bottom: Int) =
+	setPadding(context.dp(left), context.dp(top), context.dp(right), context.dp(bottom))
+
 fun Context.dpf(value: Float): Float = value * resources.displayMetrics.density
 fun Context.spf(value: Float): Float =
 	TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
@@ -171,7 +178,7 @@ class Ui(val context: Context, val colors: Colors) {
 		onClick: () -> Unit
 	): View =
 		horizontal(icon, space(16), text(label)).apply {
-			setPadding(dp(24), dp(verticalPaddingDp), dp(24), dp(verticalPaddingDp))
+			pad(24, verticalPaddingDp, 24, verticalPaddingDp)
 			clickable(onClick)
 		}
 
@@ -179,7 +186,7 @@ class Ui(val context: Context, val colors: Colors) {
 		menuItem(label, icon(iconRes), verticalPaddingDp, onClick)
 
 	fun sectionTitle(value: String) = text(value, 16f, colors.primary, Fonts.medium).apply {
-		setPadding(dp(16), dp(16), dp(16), dp(16))
+		pad(16, 16, 16, 16)
 	}
 
 	fun divider() = View(context).apply {
@@ -196,7 +203,7 @@ class Ui(val context: Context, val colors: Colors) {
 			setOnCheckedChangeListener { _, value -> onChange(value) }
 		}
 		return horizontal(text(label).weighted(), switch).apply {
-			setPadding(dp(24), dp(12), dp(24), dp(12))
+			pad(24, 12, 24, 12)
 			clickable { switch.toggle() }
 		}
 	}
@@ -227,7 +234,7 @@ class Ui(val context: Context, val colors: Colors) {
 		text(label, typeface = typeface, singleLine = true).weighted()
 	).apply {
 		if (trailing != null) addView(trailing)
-		setPadding(dp(24), dp(4), dp(24), dp(4))
+		pad(24, 4, 24, 4)
 		minimumHeight = dp(48)
 		clickable(onClick)
 	}
@@ -246,7 +253,7 @@ class Ui(val context: Context, val colors: Colors) {
 	) = SeekBar(context).apply {
 		max = if (steps > 0) steps + 1 else 1000
 		val span = maxValue - min
-		progress = ((value - min) / span * max).roundToInt()
+		progress = Math.round((value - min) / span * max)
 		progressTintList = ColorStateList.valueOf(colors.primary)
 		thumbTintList = ColorStateList.valueOf(colors.primary)
 		progressBackgroundTintList = ColorStateList.valueOf(colors.surfaceVariant)
@@ -272,18 +279,13 @@ class Ui(val context: Context, val colors: Colors) {
 		onDone: () -> Unit
 	): View {
 		fun format(v: Float) =
-			(v * 100).roundToInt().let { if (it == 0 && offText != null) offText else "$it%" }
+			Math.round(v * 100).let { if (it == 0 && offText != null) offText else "$it%" }
 
 		val valueText = text(format(value), 14f, colors.onSurfaceVariant)
 		val bar =
 			seekBar(value, min, max, steps, { valueText.text = format(it); onChange(it) }, onDone)
 		return vertical(text(label), valueText, bar).apply {
-			setPadding(
-				dp(24),
-				dp(8),
-				dp(24),
-				dp(8)
-			)
+			pad(24, 8, 24, 8)
 		}
 	}
 
@@ -314,7 +316,7 @@ class Ui(val context: Context, val colors: Colors) {
 
 	fun textButton(label: String, onClick: () -> Unit) =
 		text(label, 14f, colors.primary, Fonts.medium).apply {
-			setPadding(dp(12), dp(10), dp(12), dp(10))
+			pad(12, 10, 12, 10)
 			background = ripple()
 			setOnClickListener { onClick() }
 		}
@@ -328,7 +330,7 @@ class Ui(val context: Context, val colors: Colors) {
 				setMargins(0, dp(16), 0, dp(16))
 			}
 		}
-		val root = vertical(handle, content).apply { setPadding(0, 0, 0, dp(32)) }
+		val root = vertical(handle, content).apply { pad(0, 0, 0, 32) }
 		val radius = dpf(28f)
 		return showPopup(root, GradientDrawable().apply {
 			setColor(this@Ui.colors.surfaceContainerLow)
@@ -343,17 +345,17 @@ class Ui(val context: Context, val colors: Colors) {
 		vararg buttons: View,
 		onDismiss: () -> Unit = {}
 	): Popup {
-		val root = vertical().apply { setPadding(0, dp(24), 0, dp(16)) }
+		val root = vertical().apply { pad(0, 24, 0, 16) }
 		if (title != null) {
 			root.addView(text(title, 22f, colors.onBackground, singleLine = true).apply {
-				setPadding(dp(24), 0, dp(24), dp(16))
+				pad(24, 0, 24, 16)
 			})
 		}
 		if (body != null) root.addView(body)
 		if (buttons.isNotEmpty()) {
 			root.addView(horizontal(*buttons).apply {
 				gravity = Gravity.END or Gravity.CENTER_VERTICAL
-				setPadding(dp(16), dp(16), dp(16), 0)
+				pad(16, 16, 16, 0)
 			})
 		}
 		return showPopup(

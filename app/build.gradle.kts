@@ -26,6 +26,7 @@ android {
             }
             isMinifyEnabled = true
             isShrinkResources = true
+            proguardFiles("proguard-rules.pro")
         }
     }
     compileOptions {

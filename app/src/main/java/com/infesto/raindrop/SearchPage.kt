@@ -35,8 +35,7 @@ class SearchPage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 		gravity = Gravity.CENTER_VERTICAL
 		afterTextChanged { update() }
 		imeOptions = EditorInfo.IME_ACTION_GO
-		setOnEditorActionListener { _, _, _ -> activity.model.search(text.toString()).firstOrNull()?.let { callbacks.onApp(it) }
-		true }
+		setOnEditorActionListener { _, _, _ -> activity.model.search(text.toString()).firstOrNull()?.let { callbacks.onApp(it) }; true }
 	}
 	private val icon = ImageView(activity).apply { setImageResource(R.drawable.ic_search) }
 	private val clear = ImageView(activity).apply {
@@ -53,9 +52,7 @@ class SearchPage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 		addView(icon, FrameLayout.LayoutParams(activity.dp(24), activity.dp(24), Gravity.CENTER_VERTICAL or Gravity.START).apply {
 			marginStart = activity.dp(16)
 		})
-		addView(clear, FrameLayout.LayoutParams(activity.dp(48), activity.dp(48), Gravity.CENTER_VERTICAL or Gravity.END).apply {
-			marginEnd = activity.dp(4)
-		})
+		addView(clear, FrameLayout.LayoutParams(activity.dp(48), activity.dp(48), Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = activity.dp(4) })
 		visibility = View.GONE
 		z = 4f
 	}
@@ -82,9 +79,7 @@ class SearchPage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 
 	fun layout(insetTop: Int, insetBottom: Int) {
 		list.setPadding(0, insetTop + activity.dp(60), 0, insetBottom + activity.dp(16))
-		box.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, activity.dp(56)).apply {
-			setMargins(activity.dp(16), insetTop, activity.dp(16), 0)
-		}
+		box.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, activity.dp(56)).apply { setMargins(activity.dp(16), insetTop, activity.dp(16), 0) }
 	}
 
 	fun open() {

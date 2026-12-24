@@ -55,18 +55,12 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 	}
 
 	var look: Look? = null
-		set(value) {
-			field = value
-			invalidateViews()
-		}
+		set(value) { field = value; invalidateViews() }
 	var callbacks: ItemCallbacks? = null
 
 	/** Non-null puts the list in manage mode (taps on rows then do nothing). */
 	var manage: ManageMode? = null
-		set(value) {
-			field = value
-			adapter.notifyDataSetChanged()
-		}
+		set(value) { field = value; adapter.notifyDataSetChanged() }
 
 	/** Called once per drag when the user keeps pulling down after reaching the top of the list. */
 	var onPullPastTop: (() -> Unit)? = null
@@ -111,9 +105,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
 			val entry = entries[position]
 			if (entry.isSpacer) {
-				return (convertView ?: View(context)).apply {
-					layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, leadingSpace)
-				}
+				return (convertView ?: View(context)).apply { layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, leadingSpace) }
 			}
 			val look = look!!
 			val manage = manage
@@ -152,10 +144,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		setOnScrollListener(object : OnScrollListener {
 			override fun onScrollStateChanged(view: AbsListView, scrollState: Int) {
 				// A new drag
-				if (scrollState == OnScrollListener.SCROLL_STATE_TOUCH_SCROLL) {
-					pull = 0
-					pulled = false
-				}
+				if (scrollState == OnScrollListener.SCROLL_STATE_TOUCH_SCROLL) { pull = 0; pulled = false }
 			}
 
 			override fun onScroll(view: AbsListView, first: Int, visible: Int, total: Int) {}
@@ -188,10 +177,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		// Flings reaching the top don't count
 		if (isTouchEvent && !pulled && onPullPastTop != null) {
 			pull = maxOf(0, pull - deltaY)
-			if (pull > PULL_DISTANCE_DP * resources.displayMetrics.density) {
-				pulled = true
-				onPullPastTop?.invoke()
-			}
+			if (pull > PULL_DISTANCE_DP * resources.displayMetrics.density) { pulled = true; onPullPastTop?.invoke() }
 		}
 		return super.overScrollBy(deltaX, deltaY, scrollX, scrollY, scrollRangeX, scrollRangeY, maxOverScrollX, maxOverScrollY, isTouchEvent)
 	}
@@ -250,10 +236,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		} else {
 			isVerticalFadingEdgeEnabled = withHeaders
 			fadeAnimator = ValueAnimator.ofFloat(0f, 1f).setDuration(300).apply {
-				addUpdateListener {
-					fade = it.animatedValue as Float
-					applyAlpha()
-				}
+				addUpdateListener { fade = it.animatedValue as Float; applyAlpha() }
 				start()
 			}
 		}

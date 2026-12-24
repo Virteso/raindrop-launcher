@@ -132,8 +132,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		)
 	}
 
-	private fun align(key: String) =
-		ListAlign.values().firstOrNull { it.name == prefs.getString(key, null) } ?: ListAlign.LEFT
+	private fun align(key: String) = ListAlign.values().firstOrNull { it.name == prefs.getString(key, null) } ?: ListAlign.LEFT
 
 	/** The color is [wallpaperHsl] (if known) until one is chosen (see setTheme). */
 	fun theme(wallpaperHsl: FloatArray?): ThemeSettings {
@@ -279,10 +278,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 			remove(folderNameKey(id))
 			remove(folderAppsKey(id))
 		}
-		folders.forEach { folder ->
-			putString(folderNameKey(folder.id), folder.label)
-			putList(folderAppsKey(folder.id), folder.packageNames)
-		}
+		folders.forEach { folder -> putString(folderNameKey(folder.id), folder.label); putList(folderAppsKey(folder.id), folder.packageNames) }
 		putStringSet(FOLDER_IDS, newIds)
 	}
 }

@@ -194,11 +194,7 @@ class MainActivity : Activity() {
 		home = HomePage(this, callbacks)
 
 		// Later children are drawn on top; the shown view is raised above the rest (see show)
-		items(search.list, appList.list, home.view).forEach {
-			launcher.addView(it, fill())
-			it.alpha = 0f
-			it.visibility = View.INVISIBLE
-		}
+		items(search.list, appList.list, home.view).forEach { launcher.addView(it, fill()); it.alpha = 0f; it.visibility = View.INVISIBLE }
 		launcher.addView(appList.sideIndex, fill())
 		// On the home screen, presses on a widget reach it (its long press, its resize handles)
 		appList.sideIndex.passesThrough = { x, y -> state == LauncherState.MAIN && home.view.isWidgetAt(x, y) }
@@ -268,10 +264,7 @@ class MainActivity : Activity() {
 		val wasSearch = state == LauncherState.SEARCH
 		state = newState
 		// Leaving the home screen (e.g. home button -> search) cancels position editing
-		if (newState != LauncherState.MAIN) {
-			home.stopEditing()
-			home.stopResizing()
-		}
+		if (newState != LauncherState.MAIN) { home.stopEditing(); home.stopResizing() }
 		// Leaving the app list ends managing it
 		if (newState != LauncherState.ALL_APPS) appList.stopManaging()
 		if (wasSearch) search.close()

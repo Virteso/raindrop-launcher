@@ -60,11 +60,7 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 		val items = ArrayList<View>()
 		(previewHolder.parent as? ViewGroup)?.removeView(previewHolder)
 		content(items)
-		reset = resetButton(ui, changed) {
-			style = model.listStyle
-			theme = model.theme
-			render()
-		}
+		reset = resetButton(ui, changed) { style = model.listStyle; theme = model.theme; render() }
 		updatePreview()
 		scaffold(ui, title, scrollList(ui, items), reset, previewHolder)
 	}
@@ -93,10 +89,7 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 			}
 		}
 		frame.addView(rows, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-		val letters = ui.vertical().apply {
-			gravity = Gravity.CENTER_HORIZONTAL
-			setPaddingRelative(0, 0, dp(8), 0)
-		}
+		val letters = ui.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL; setPaddingRelative(0, 0, dp(8), 0) }
 		"ABCDE".forEachIndexed { index, letter ->
 			val active = index == 1
 			letters.addView(
@@ -136,9 +129,7 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 		model.fontFiles.forEach { fileName ->
 			val choice = FontChoice.File(fileName)
 			val delete = ui.iconButton(R.drawable.ic_delete, "Delete font") { deleteFont(fileName) }
-			items += ui.choiceRow(fileName.substringBeforeLast('.'), selected == choice, Fonts.get(activity, choice), delete) {
-				select(choice)
-			}
+			items += ui.choiceRow(fileName.substringBeforeLast('.'), selected == choice, Fonts.get(activity, choice), delete) { select(choice) }
 		}
 		items += ui.menuItem("Add font file (.ttf, .otf)", R.drawable.ic_add) {
 			activity.pickFont { uri ->
@@ -170,10 +161,7 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
 		items += ui.slider("Darken background (app list & settings)", theme.listBackgroundOpacity, 0f, ThemeSettings.LIST_BACKGROUND_MAX, steps = 19, format = { if (it == 0f) "Off" else "${Math.round(it * 100)}%" }, onChange = { theme = theme.copy(listBackgroundOpacity = it); updatePreview() }, onDone = { render() } )
 		items += ui.sectionTitle("Status bar")
 		SystemBarIcons.values().forEach { icons ->
-			items += ui.choiceRow(icons.label, theme.systemBarIcons == icons) {
-				theme = theme.copy(systemBarIcons = icons)
-				render()
-			}
+			items += ui.choiceRow(icons.label, theme.systemBarIcons == icons) { theme = theme.copy(systemBarIcons = icons); render() }
 		}
 	}
 
@@ -207,20 +195,13 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
 		fun slider(label: String, format: () -> String, max: Float, get: () -> Float, set: (Float) -> Unit): View {
 			val valueText = ui.text(format(), 12f, ui.colors.onSurfaceVariant)
 			val bar = ui.seekBar(get() / max, 0f, 1f, 0, onChange = {
-				if (!updating) {
-					set(it * max)
-					valueText.text = format()
-					refresh(fromField = false)
-				}
+				if (!updating) { set(it * max); valueText.text = format(); refresh(fromField = false) }
 			}, onDone = { render() })
 			sliders += bar to { get() / max }
 			return ui.horizontal(
 				ui.text(label, 14f).apply { layoutParams = lp(dp(88), LinearLayout.LayoutParams.WRAP_CONTENT) },
 				bar.weighted(),
-				valueText.apply {
-					layoutParams = lp(dp(44), LinearLayout.LayoutParams.WRAP_CONTENT)
-					pad(8, 0, 0, 0)
-				}
+				valueText.apply { layoutParams = lp(dp(44), LinearLayout.LayoutParams.WRAP_CONTENT); pad(8, 0, 0, 0) }
 			).apply { minimumHeight = dp(48) }
 		}
 
@@ -245,9 +226,7 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
 		swatches.addAll(model.savedColors)
 		if (swatches.isNotEmpty()) {
 			val caption = if (model.savedColors.isEmpty()) "Wallpaper color" else "Wallpaper and saved colors (long-press to remove)"
-			column.addView(ui.text(caption, 14f, ui.colors.onSurfaceVariant).apply {
-				pad(0, 8, 0, 8)
-			})
+			column.addView(ui.text(caption, 14f, ui.colors.onSurfaceVariant).apply { pad(0, 8, 0, 8) })
 			val row = ui.horizontal()
 			swatches.forEach { saved ->
 				// The exact wallpaper values (not rounded via hex), so it counts as following the wallpaper
@@ -287,22 +266,12 @@ class AppsScreen(activity: MainActivity) : StyleScreen(activity, "Apps") {
 		items += ui.switchRow("Icons on the right", style.iconRight) { style = style.copy(iconRight = it); render() }
 		items += ui.switchRow("Alphabet on the left", style.indexLeft) { style = style.copy(indexLeft = it); render() }
 		items += ui.sectionTitle("App list alignment")
-		ListAlign.values().forEach { align ->
-			items += ui.choiceRow(align.label, style.listAlign == align) {
-				style = style.copy(listAlign = align)
-				render()
-			}
-		}
+		ListAlign.values().forEach { align -> items += ui.choiceRow(align.label, style.listAlign == align) { style = style.copy(listAlign = align); render() } }
 		items += sizeSlider("Icon size", style.iconSize, 24, 48, "dp") { style = style.copy(iconSize = it) }
 		items += sizeSlider("Text size", style.textSize, 10, 32, "sp") { style = style.copy(textSize = it) }
 		items += sizeSlider("Spacing between apps", style.rowSpacing, 0, 48, "dp") { style = style.copy(rowSpacing = it) }
 		items += ui.sectionTitle("Icon shape")
-		IconShape.values().forEach { shape ->
-			items += ui.choiceRow(shape.label, style.iconShape == shape) {
-				style = style.copy(iconShape = shape)
-				render()
-			}
-		}
+		IconShape.values().forEach { shape -> items += ui.choiceRow(shape.label, style.iconShape == shape) { style = style.copy(iconShape = shape); render() } }
 		if (style.iconShape != IconShape.SYSTEM) {
 			items += ui.slider("Rounding", style.iconRoundness, 0f, 1f, steps = 19, onChange = { style = style.copy(iconRoundness = it); updatePreview() }, onDone = { render() })
 		}

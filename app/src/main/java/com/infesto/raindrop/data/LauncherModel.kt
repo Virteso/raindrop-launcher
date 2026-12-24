@@ -106,10 +106,7 @@ class LauncherModel private constructor(private val context: Context) {
 		refreshApps()
 		// A new wallpaper: the theme color follows it until one is chosen
 		WallpaperManager.getInstance(context).addOnColorsChangedListener({ _, which ->
-			if (which and WallpaperManager.FLAG_SYSTEM != 0) {
-				wallpaperColor = wallpaperHsl(context)
-				reload()
-			}
+			if (which and WallpaperManager.FLAG_SYSTEM != 0) { wallpaperColor = wallpaperHsl(context); reload() }
 		}, main)
 		worker.execute {
 			val files = listFontFiles(context)
@@ -253,9 +250,7 @@ class LauncherModel private constructor(private val context: Context) {
 	}
 
 	fun renameFolder(folderId: Int, name: String) {
-		repository.setFolders(repository.folders().map {
-			if (it.id == folderId) it.copy(label = name.trim().take(MAX_NAME_LENGTH)) else it
-		})
+		repository.setFolders(repository.folders().map { if (it.id == folderId) it.copy(label = name.trim().take(MAX_NAME_LENGTH)) else it })
 	}
 
 	fun deleteFolder(folderId: Int) = repository.deleteFolder(folderId)
@@ -293,10 +288,7 @@ class LauncherModel private constructor(private val context: Context) {
 
 	fun setLook(style: ListStyle, theme: ThemeSettings) {
 		val resized = iconSize(style) != iconSize(listStyle)
-		batch {
-			repository.setListStyle(style)
-			repository.setTheme(theme, wallpaperColor)
-		}
+		batch { repository.setListStyle(style); repository.setTheme(theme, wallpaperColor) }
 		// Redrawn at the new size: shown until then, scaled
 		if (resized) refreshApps()
 	}
@@ -319,11 +311,7 @@ class LauncherModel private constructor(private val context: Context) {
 		worker.execute {
 			val name = importFontFile(context, uri)
 			val files = listFontFiles(context)
-			main.post {
-				fontFiles = files
-				onResult(name)
-				notifyListeners()
-			}
+			main.post { fontFiles = files; onResult(name); notifyListeners() }
 		}
 	}
 
@@ -331,10 +319,7 @@ class LauncherModel private constructor(private val context: Context) {
 		worker.execute {
 			deleteFontFile(context, fileName)
 			val files = listFontFiles(context)
-			main.post {
-				fontFiles = files
-				repository.clearFontIfChosen(fileName)
-			}
+			main.post { fontFiles = files; repository.clearFontIfChosen(fileName) }
 		}
 	}
 

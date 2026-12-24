@@ -91,9 +91,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 			val gone = key.toId()?.let { it !in activity.model.homeWidgets } ?: false
 			if (!gone) {
 				val density = activity.resources.displayMetrics.density
-				activity.model.setWidgetPlace(key, place?.let { p ->
-					IntArray(4) { Math.round(intArrayOf(p.x, p.y, p.width, p.height)[it] / density) }
-				})
+				activity.model.setWidgetPlace(key, place?.let { p -> IntArray(4) { Math.round(intArrayOf(p.x, p.y, p.width, p.height)[it] / density) } })
 			}
 			widgetEditChanged()
 		}) { removeWidget(key) }
@@ -145,10 +143,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 		val wasEditing = draft != null
 		draft = position
 		if (position == null) {
-			if (wasEditing) {
-				view.setEdit(null)
-				activity.layoutViews()
-			}
+			if (wasEditing) { view.setEdit(null); activity.layoutViews() }
 		} else {
 			val saved = savedPosition()
 			view.setEdit(
@@ -158,10 +153,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 							setDraft(it.movedBy(dx, dy, activity.look.style.homeAlign == ListAlign.RIGHT, activity.screenWidth, activity.screenHeight))
 						}
 					},
-					onAccept = {
-						activity.model.setHomePosition(position.anchorY, position.sideInset)
-						setDraft(null)
-					},
+					onAccept = { activity.model.setHomePosition(position.anchorY, position.sideInset); setDraft(null) },
 					// The draft starts at the saved position, so moved == differs from it
 					onReset = if (position != saved) ({ setDraft(saved) }) else null,
 					onReorder = { activity.model.saveFavoritesOrder(it) },

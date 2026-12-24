@@ -57,9 +57,7 @@ class AppWidgets(private val activity: MainActivity) {
 	/** The widget [id] at its smallest height (until it's resized), or null if its app is gone. */
 	fun createView(id: Int): WidgetHostView? {
 		val info = manager.getAppWidgetInfo(id) ?: return null
-		return (host.createView(activity, id, info) as WidgetHostView).apply {
-			layoutParams = lp(height = info.minHeight + paddingTop + paddingBottom)
-		}
+		return (host.createView(activity, id, info) as WidgetHostView).apply { layoutParams = lp(height = info.minHeight + paddingTop + paddingBottom) }
 	}
 
 	/**
@@ -93,15 +91,10 @@ class AppWidgets(private val activity: MainActivity) {
 		lateinit var sheet: Popup
 		val list = ui.vertical()
 		widgets.forEach { choice ->
-			val icon = ImageView(activity).apply {
-				setImageDrawable(choice.icon)
-				layoutParams = LinearLayout.LayoutParams(ui.dp(32), ui.dp(32))
-			}
+			val icon = ImageView(activity).apply { setImageDrawable(choice.icon); layoutParams = LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)) }
 			list.addView(ui.menuItem(choice.label, icon, 12) { sheet.dismiss(); add(choice.info) })
 		}
-		if (list.childCount == 0) list.addView(ui.text("No widgets installed").apply {
-			pad(24, 16, 24, 16)
-		})
+		if (list.childCount == 0) list.addView(ui.text("No widgets installed").apply { pad(24, 16, 24, 16) })
 		sheet = ui.sheet(ui.vertical(ui.sectionTitle("Add widget"), MaxHeightScrollView(activity, ui.dp(420)).apply { addView(list) }))
 	}
 
@@ -197,10 +190,7 @@ class AppWidgets(private val activity: MainActivity) {
 		val info = manager.getAppWidgetInfo(id)
 		when {
 			resultCode != Activity.RESULT_OK || info == null -> host.deleteAppWidgetId(id)
-			requestCode == REQUEST_BIND -> {
-				pending = id
-				configure(id, info)
-			}
+			requestCode == REQUEST_BIND -> { pending = id; configure(id, info) }
 
 			else -> added(id)
 		}

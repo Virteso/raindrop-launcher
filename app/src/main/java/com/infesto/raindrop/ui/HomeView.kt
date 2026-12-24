@@ -81,11 +81,7 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 	val shownAppWidget get() = appWidgetViews.entries.firstOrNull { it.value === widgets.current }?.key
 
 	private var config: HomeConfig? = null
-	private val scroll = ScrollView(context).apply {
-		isFillViewport = true
-		isVerticalScrollBarEnabled = false
-		overScrollMode = OVER_SCROLL_NEVER
-	}
+	private val scroll = ScrollView(context).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER }
 	private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
 	/** The space above the favorites; the widget section sits at its bottom. */
@@ -139,10 +135,7 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		topBox.setPadding(0, config.insetTop, 0, 0)
 		// Widgets can take the whole width, past the favorites' column (and this padding)
 		content.clipToPadding = false
-		(topBox.layoutParams as MarginLayoutParams).apply {
-			leftMargin = -content.paddingLeft
-			rightMargin = -content.paddingRight
-		}
+		(topBox.layoutParams as MarginLayoutParams).apply { leftMargin = -content.paddingLeft; rightMargin = -content.paddingRight }
 		// The same on both sides, clear of the letter index
 		widgets.inset = context.dp(SIDE_INDEX_WIDTH)
 		// The favorites start there, or lower if a widget reaches further down
@@ -358,12 +351,7 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 	var edit: HomeEdit? = null
 		private set
 	var colors: Colors? = null
-		set(value) {
-			if (value != null && value !== field) {
-				field = value
-				buildButtons(value)
-			}
-		}
+		set(value) { if (value != null && value !== field) { field = value; buildButtons(value) } }
 
 	private val bar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
 	private var reset: View? = null
@@ -401,16 +389,10 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 		// Grab and drag to move the favorites up/down (the side line has its own handle)
 		bar.addView(
 			ui.iconButton(R.drawable.ic_menu, "Drag to move favorites up or down", Ui.ButtonStyle.FILLED) {}
-				.apply {
-					(layoutParams as LinearLayout.LayoutParams).marginStart = gap
-					setOnTouchListener(DragListener(vertical = true))
-				})
+				.apply { (layoutParams as LinearLayout.LayoutParams).marginStart = gap; setOnTouchListener(DragListener(vertical = true)) })
 		addView(bar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
 		sideHandle = ui.iconButton(R.drawable.ic_menu, "Drag to move favorites sideways", Ui.ButtonStyle.FILLED) {}
-			.apply {
-				rotation = 90f
-				setOnTouchListener(DragListener(vertical = false))
-			}
+			.apply { rotation = 90f; setOnTouchListener(DragListener(vertical = false)) }
 		addView(sideHandle, LayoutParams(context.dp(40), context.dp(40), Gravity.TOP or Gravity.LEFT))
 		setEdit(edit)
 	}
@@ -422,10 +404,7 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 		@SuppressLint("ClickableViewAccessibility")
 		override fun onTouch(view: View, event: MotionEvent): Boolean {
 			when (event.actionMasked) {
-				MotionEvent.ACTION_DOWN -> {
-					view.parent.requestDisallowInterceptTouchEvent(true)
-					view.isPressed = true
-				}
+				MotionEvent.ACTION_DOWN -> { view.parent.requestDisallowInterceptTouchEvent(true); view.isPressed = true }
 
 				MotionEvent.ACTION_MOVE -> {
 					val dx = event.rawX.toInt() - lastX
@@ -433,9 +412,7 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 					edit?.onMoveBy?.invoke(if (vertical) 0 else dx, if (vertical) dy else 0)
 				}
 
-				MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-					view.isPressed = false
-				}
+				MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { view.isPressed = false }
 			}
 			lastX = event.rawX.toInt()
 			lastY = event.rawY.toInt()

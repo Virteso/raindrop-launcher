@@ -126,28 +126,17 @@ fun Ui.actionSheet(title: String, actions: List<SheetAction>, shortcuts: List<Sh
 		val button = if (action.badge == 0) {
 			iconButton(action.icon, action.description) { dialog.dismiss(); action.run() }
 		} else {
-			folderButton(action.badge, action.description).apply {
-				setOnClickListener { dialog.dismiss(); action.run() }
-			}
+			folderButton(action.badge, action.description).apply { setOnClickListener { dialog.dismiss(); action.run() } }
 		}
 		row.addView(FrameLayout(context).apply {
 			addView(button, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
 		}, LinearLayout.LayoutParams(0, dp(48), 1f))
 	}
-	val titleView = text(title, 16f, typeface = Fonts.medium, singleLine = true).apply {
-		gravity = Gravity.CENTER_HORIZONTAL
-		pad(24, 4, 24, 4)
-	}
+	val titleView = text(title, 16f, typeface = Fonts.medium, singleLine = true).apply { gravity = Gravity.CENTER_HORIZONTAL; pad(24, 4, 24, 4) }
 	val content = vertical(titleView, row, divider())
 	shortcuts.forEach { shortcut ->
-		val icon = ImageView(context).apply {
-			setImageDrawable(shortcutIcon(context, shortcut))
-			layoutParams = lp(dp(24), dp(24))
-		}
-		content.addView(menuItem((shortcut.longLabel ?: shortcut.shortLabel).toString(), icon, 12) {
-			dialog.dismiss()
-			launchShortcut(context, shortcut)
-		})
+		val icon = ImageView(context).apply { setImageDrawable(shortcutIcon(context, shortcut)); layoutParams = lp(dp(24), dp(24)) }
+		content.addView(menuItem((shortcut.longLabel ?: shortcut.shortLabel).toString(), icon, 12) { dialog.dismiss(); launchShortcut(context, shortcut) })
 	}
 	if (shortcuts.isNotEmpty()) content.addView(divider())
 	content.addView(menuItem("Raindrop Settings", R.drawable.ic_list, 12) { dialog.dismiss(); onLauncherSettings() })
@@ -187,9 +176,7 @@ fun Ui.folderDialog(
 		list.removeAllViews()
 		if (folder.apps.isEmpty()) {
 			list.addView(
-				text("This folder is empty. Long-press an app and choose \"Add to folder\".", 14f, colors.onSurfaceVariant).apply {
-					pad(24, 8, 24, 8)
-				})
+				text("This folder is empty. Long-press an app and choose \"Add to folder\".", 14f, colors.onSurfaceVariant).apply { pad(24, 8, 24, 8) })
 		}
 		folder.apps.forEach { app ->
 			list.addView(ItemRow(context).apply {
@@ -202,9 +189,7 @@ fun Ui.folderDialog(
 	}
 	fill(folder)
 	dialog = this.dialog(folder.label, scroll, onDismiss = onDismiss)
-	return { updated ->
-		if (updated == null) dialog.dismiss() else if (dialog.isShowing) fill(updated)
-	}
+	return { updated -> if (updated == null) dialog.dismiss() else if (dialog.isShowing) fill(updated) }
 }
 
 /**
@@ -222,16 +207,11 @@ fun Ui.folderPicker(
 	lateinit var dialog: Popup
 	var hide = false
 	fun pickerRow(label: String, icon: View, onClick: () -> Unit) =
-		horizontal(icon, space(16), text(label, singleLine = true)).apply {
-			pad(24, 10, 24, 10)
-			clickable { dialog.dismiss(); onClick() }
-		}
+		horizontal(icon, space(16), text(label, singleLine = true)).apply { pad(24, 10, 24, 10); clickable { dialog.dismiss(); onClick() } }
 
 	val list = vertical()
 	folders.forEach { folder ->
-		list.addView(pickerRow(folder.label, IconView(context, dp(32), folder, style, colors)) {
-			onFolderSelected(folder.folder.id, hide)
-		})
+		list.addView(pickerRow(folder.label, IconView(context, dp(32), folder, style, colors)) { onFolderSelected(folder.folder.id, hide) })
 	}
 	list.addView(pickerRow("New folder…", FrameLayout(context).apply {
 		addView(icon(R.drawable.ic_add), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
@@ -242,13 +222,7 @@ fun Ui.folderPicker(
 	if (!isAppHidden) {
 		val box = checkBox(false)
 		body.addView(divider())
-		body.addView(horizontal(box, space(8), text("Hide app from app list")).apply {
-			pad(16, 0, 24, 0)
-			clickable {
-				box.toggle()
-				hide = box.isChecked
-			}
-		})
+		body.addView(horizontal(box, space(8), text("Hide app from app list")).apply { pad(16, 0, 24, 0); clickable { box.toggle(); hide = box.isChecked } })
 	}
 	dialog = this.dialog("Add \"${app.label}\" to folder", body, textButton("Cancel") { dialog.dismiss() })
 }

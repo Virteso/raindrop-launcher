@@ -152,9 +152,7 @@ object Fonts {
 			ListFont.CURSIVE -> Typeface.create("cursive", Typeface.NORMAL)
 		}
 
-		is FontChoice.File -> files.getOrPut(choice.fileName) {
-			Typeface.Builder(File(fontsDir(context), choice.fileName)).build() ?: Typeface.DEFAULT
-		}
+		is FontChoice.File -> files.getOrPut(choice.fileName) { Typeface.Builder(File(fontsDir(context), choice.fileName)).build() ?: Typeface.DEFAULT }
 	}
 }
 

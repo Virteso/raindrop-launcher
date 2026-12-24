@@ -69,9 +69,7 @@ fun MainActivity.showFolderMenu(folder: LauncherItem.Folder) {
 	ui.actionSheet(
 		folder.label, items(
 			SheetAction(R.drawable.ic_delete, "Delete folder") { model.deleteFolder(id) },
-			SheetAction(R.drawable.ic_edit, "Rename folder") {
-				ui.nameDialog("Rename folder", folder.label, "Rename", { model.renameFolder(id, it) })
-			},
+			SheetAction(R.drawable.ic_edit, "Rename folder") { ui.nameDialog("Rename folder", folder.label, "Rename", { model.renameFolder(id, it) }) },
 			favoriteAction(folder.key in model.favorites) { model.toggleFavorite(folder.key) }
 		)
 	) { settings.open(SettingsScreen(this)) }

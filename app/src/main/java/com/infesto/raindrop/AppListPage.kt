@@ -27,9 +27,7 @@ class AppListPage(private val activity: MainActivity, callbacks: ItemCallbacks) 
 		this.callbacks = callbacks
 		// Pulling down past the first letter goes back to the favorites, except while managing the list
 		// (leave that with back or home)
-		onPullPastTop = {
-			if (activity.state == LauncherState.ALL_APPS && !isManaging) activity.setState(LauncherState.MAIN)
-		}
+		onPullPastTop = { if (activity.state == LauncherState.ALL_APPS && !isManaging) activity.setState(LauncherState.MAIN) }
 	}
 
 	/** Separate from the list so a drag isn't interrupted when the index switches views. */
@@ -129,9 +127,7 @@ class AppListPage(private val activity: MainActivity, callbacks: ItemCallbacks) 
 		} else {
 			// Put the letter's (or settings section's) first entry (header + 1) at the anchor. The
 			// list clamps at its end when it's too short.
-			list.headerIndices.getOrNull(index - 1)?.let {
-				list.setSelectionFromTop(it + 1, anchorY - list.paddingTop)
-			}
+			list.headerIndices.getOrNull(index - 1)?.let { list.setSelectionFromTop(it + 1, anchorY - list.paddingTop) }
 			activity.setState(LauncherState.ALL_APPS)
 		}
 		activity.updateViews(instant = true)

@@ -90,9 +90,7 @@ abstract class Screen(protected val activity: MainActivity) {
 
 	/** For the title bar: undoes the unsaved changes, shown only once something [changed]. */
 	protected fun resetButton(ui: Ui, changed: Boolean, onReset: () -> Unit) =
-		ui.iconButton(R.drawable.ic_refresh, "Reset changes", onClick = onReset).apply {
-			visibility = if (changed) View.VISIBLE else View.INVISIBLE
-		}
+		ui.iconButton(R.drawable.ic_refresh, "Reset changes", onClick = onReset).apply { visibility = if (changed) View.VISIBLE else View.INVISIBLE }
 }
 
 /** Short text drawn in place of a 24dp icon. */
@@ -110,13 +108,9 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 			ui, "Raindrop Settings", scrollList(
 				ui, items(
 			ui.menuItem("Theme", R.drawable.ic_brush) { activity.settings.push(ThemeScreen(activity)) },
-			ui.menuItem("Alphabet", ui.textIcon("Abc")) {
-				activity.settings.push(AlphabetScreen(activity))
-			},
+			ui.menuItem("Alphabet", ui.textIcon("Abc")) { activity.settings.push(AlphabetScreen(activity)) },
 			ui.menuItem("Apps", R.drawable.ic_apps) { activity.settings.push(AppsScreen(activity)) },
-			ui.menuItem("Clock", R.drawable.ic_schedule) {
-				activity.settings.push(ClockScreen(activity))
-			},
+			ui.menuItem("Clock", R.drawable.ic_schedule) { activity.settings.push(ClockScreen(activity)) },
 			ui.menuItem("Licenses", R.drawable.ic_info) { activity.settings.push(LicensesScreen(activity)) }
 		)))
 	}
@@ -150,29 +144,17 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 			// Opens the home screen in edit mode: move the favorites, reorder and remove them in place
 			ui.menuItem("Edit home screen", R.drawable.ic_home) { activity.editFavorites() },
 			ui.switchRow("Show favorite app names", showLabels) { showLabels = it; render() },
-			ui.switchRow("Show alphabet on home screen", showIndex) {
-				showIndex = it; render()
-			},
+			ui.switchRow("Show alphabet on home screen", showIndex) { showIndex = it; render() },
 			ui.switchRow("Show clock", showClock) { showClock = it; render() },
-			ui.menuItem("Clock style", R.drawable.ic_schedule) {
-				activity.settings.push(ClockScreen(activity))
-			},
-			ui.switchRow("Show media controls", showMedia) {
-				showMedia = it
-				if (it && !mediaAccess) openMediaAccessSettings(activity)
-				render()
-			}
+			ui.menuItem("Clock style", R.drawable.ic_schedule) { activity.settings.push(ClockScreen(activity)) },
+			ui.switchRow("Show media controls", showMedia) { showMedia = it; if (it && !mediaAccess) openMediaAccessSettings(activity); render() }
 		))
 		if (showMedia && !mediaAccess) {
 			// Android only shares other apps' media sessions with apps that have notification access
-			items += ui.menuItem("Allow notification access (needed for media controls)", R.drawable.ic_notifications) {
-				openMediaAccessSettings(activity)
-			}
+			items += ui.menuItem("Allow notification access (needed for media controls)", R.drawable.ic_notifications) { openMediaAccessSettings(activity) }
 		}
 		items += ui.sectionTitle("Alignment")
-		ListAlign.values().forEach {
-			items += ui.choiceRow(it.label, align == it) { align = it; render() }
-		}
+		ListAlign.values().forEach { items += ui.choiceRow(it.label, align == it) { align = it; render() } }
 		val reset = resetButton(ui, changed) {
 			showLabels = model.showFavoriteLabels
 			showIndex = model.showHomeIndex

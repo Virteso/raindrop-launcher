@@ -36,10 +36,7 @@ fun View.setListPadding(style: ListStyle, align: ListAlign, sideInset: Int, top:
 	val center = align == ListAlign.CENTER
 	var left = if (style.indexLeft || center) index else opposite
 	var right = if (style.indexLeft && !center) opposite else index
-	if (style.homeAlign != ListAlign.CENTER) {
-		if (align == ListAlign.LEFT) left += sideInset
-		if (align == ListAlign.RIGHT) right += sideInset
-	}
+	if (style.homeAlign != ListAlign.CENTER) { if (align == ListAlign.LEFT) left += sideInset; if (align == ListAlign.RIGHT) right += sideInset }
 	setPadding(left, top, right, bottom)
 }
 
@@ -53,32 +50,19 @@ fun View.setListPadding(style: ListStyle, align: ListAlign, sideInset: Int, top:
  */
 class SideIndexView(context: Context) : View(context) {
 	var letters: List<Char> = ArrayList()
-		set(value) {
-			if (value != field) {
-				field = value
-				invalidate()
-			}
-		}
+		set(value) { if (value != field) { field = value; invalidate() } }
 
 	/** Space (px) above and below the strips. */
 	var topSpace = 0
-		set(value) {
-			field = value; invalidate()
-		}
+		set(value) { field = value; invalidate() }
 	var bottomSpace = 0
-		set(value) {
-			field = value; invalidate()
-		}
+		set(value) { field = value; invalidate() }
 
 	/** When false the letters are only drawn while touched; the index stays usable either way. */
 	var lettersVisible = true
-		set(value) {
-			field = value; invalidate()
-		}
+		set(value) { field = value; invalidate() }
 	var look: Look? = null
-		set(value) {
-			field = value; invalidate()
-		}
+		set(value) { field = value; invalidate() }
 	var interactive = true
 
 	/** Whether a press at this point on the screen (raw x, y) goes to what's below instead. */
@@ -128,11 +112,7 @@ class SideIndexView(context: Context) : View(context) {
 			}
 
 			MotionEvent.ACTION_MOVE -> select(event.y)
-			MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-				active = -1
-				invalidate()
-				onScrubEnd()
-			}
+			MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { active = -1; invalidate(); onScrubEnd() }
 		}
 		return true
 	}
@@ -144,11 +124,7 @@ class SideIndexView(context: Context) : View(context) {
 		fingerY = (y - topSpace).clamp(0f, h.toFloat())
 		val index = (fingerY / h * letters.size).toInt().clamp(0, letters.lastIndex)
 		invalidate()
-		if (index != active) {
-			active = index
-			performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
-			onLetter(index)
-		}
+		if (index != active) { active = index; performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE); onLetter(index) }
 	}
 
 	override fun onDraw(canvas: Canvas) {

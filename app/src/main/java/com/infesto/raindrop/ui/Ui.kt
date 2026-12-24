@@ -50,11 +50,7 @@ fun Context.dpf(value: Float): Float = value * resources.displayMetrics.density
 fun Context.spf(value: Float): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
 
 fun roundRect(color: Int, radius: Float, strokeColor: Int = 0, strokeWidth: Int = 0) =
-	GradientDrawable().apply {
-		setColor(color)
-		cornerRadius = radius
-		if (strokeWidth > 0) setStroke(strokeWidth, strokeColor)
-	}
+	GradientDrawable().apply { setColor(color); cornerRadius = radius; if (strokeWidth > 0) setStroke(strokeWidth, strokeColor) }
 
 fun oval(color: Int, strokeColor: Int = 0, strokeWidth: Int = 0) = GradientDrawable().apply {
 	shape = GradientDrawable.OVAL
@@ -133,18 +129,11 @@ class Ui(val context: Context, val colors: Colors) {
 		setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
 		setTextColor(color)
 		if (typeface != null) this.typeface = typeface
-		if (singleLine) {
-			maxLines = 1
-			ellipsize = TextUtils.TruncateAt.END
-		}
+		if (singleLine) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
 	}
 
 	fun icon(res: Int, color: Int = colors.onBackground, sizeDp: Int = 24) =
-		ImageView(context).apply {
-			setImageResource(res)
-			imageTintList = ColorStateList.valueOf(color)
-			layoutParams = lp(dp(sizeDp), dp(sizeDp))
-		}
+		ImageView(context).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(color); layoutParams = lp(dp(sizeDp), dp(sizeDp)) }
 
 	fun vertical(vararg children: View) = LinearLayout(context).apply {
 		orientation = LinearLayout.VERTICAL
@@ -161,10 +150,7 @@ class Ui(val context: Context, val colors: Colors) {
 
 	/** Icon, label, click: settings and popup menu entries. */
 	fun menuItem(label: String, icon: View, verticalPaddingDp: Int = 16, onClick: () -> Unit): View =
-		horizontal(icon, space(16), text(label)).apply {
-			pad(24, verticalPaddingDp, 24, verticalPaddingDp)
-			clickable(onClick)
-		}
+		horizontal(icon, space(16), text(label)).apply { pad(24, verticalPaddingDp, 24, verticalPaddingDp); clickable(onClick) }
 
 	fun menuItem(label: String, iconRes: Int, verticalPaddingDp: Int = 16, onClick: () -> Unit) = menuItem(label, icon(iconRes), verticalPaddingDp, onClick)
 
@@ -185,10 +171,7 @@ class Ui(val context: Context, val colors: Colors) {
 			trackTintList = checkedTint(withAlpha(colors.primary, 0.5f), colors.surfaceVariant)
 			setOnCheckedChangeListener { _, value -> onChange(value) }
 		}
-		return horizontal(text(label).weighted(), switch).apply {
-			pad(24, 12, 24, 12)
-			clickable { switch.toggle() }
-		}
+		return horizontal(text(label).weighted(), switch).apply { pad(24, 12, 24, 12); clickable { switch.toggle() } }
 	}
 
 	fun radio(selected: Boolean) = RadioButton(context).apply {
@@ -250,9 +233,7 @@ class Ui(val context: Context, val colors: Colors) {
 	): View {
 		val valueText = text(format(value), 14f, colors.onSurfaceVariant)
 		val bar = seekBar(value, min, max, steps, { valueText.text = format(it); onChange(it) }, onDone)
-		return vertical(text(label), valueText, bar).apply {
-			pad(24, 8, 24, 8)
-		}
+		return vertical(text(label), valueText, bar).apply { pad(24, 8, 24, 8) }
 	}
 
 	enum class ButtonStyle { FILLED, TONAL, PLAIN }
@@ -276,20 +257,13 @@ class Ui(val context: Context, val colors: Colors) {
 		}
 
 	fun textButton(label: String, onClick: () -> Unit) =
-		text(label, 14f, colors.primary, Fonts.medium).apply {
-			pad(12, 10, 12, 10)
-			background = ripple()
-			setOnClickListener { onClick() }
-		}
+		text(label, 14f, colors.primary, Fonts.medium).apply { pad(12, 10, 12, 10); background = ripple(); setOnClickListener { onClick() } }
 
 	/** Bottom sheet with a drag handle look; dismissed by tapping outside or back. */
 	fun sheet(content: View): Popup {
 		val handle = View(context).apply {
 			background = roundRect(withAlpha(colors.onSurfaceVariant, 0.4f), dpf(2f))
-			layoutParams = lp(dp(32), dp(4)).apply {
-				gravity = Gravity.CENTER_HORIZONTAL
-				setMargins(0, dp(16), 0, dp(16))
-			}
+			layoutParams = lp(dp(32), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(16), 0, dp(16)) }
 		}
 		val root = vertical(handle, content).apply { pad(0, 0, 0, 32) }
 		val radius = dpf(28f)
@@ -303,16 +277,11 @@ class Ui(val context: Context, val colors: Colors) {
 	fun dialog(title: String?, body: View?, vararg buttons: View, onDismiss: () -> Unit = {}): Popup {
 		val root = vertical().apply { pad(0, 24, 0, 16) }
 		if (title != null) {
-			root.addView(text(title, 22f, colors.onBackground, singleLine = true).apply {
-				pad(24, 0, 24, 16)
-			})
+			root.addView(text(title, 22f, colors.onBackground, singleLine = true).apply { pad(24, 0, 24, 16) })
 		}
 		if (body != null) root.addView(body)
 		if (buttons.isNotEmpty()) {
-			root.addView(horizontal(*buttons).apply {
-				gravity = Gravity.END or Gravity.CENTER_VERTICAL
-				pad(16, 16, 16, 0)
-			})
+			root.addView(horizontal(*buttons).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; pad(16, 16, 16, 0) })
 		}
 		return showPopup(root, roundRect(colors.surfaceContainerHigh, dpf(28f)), bottom = false, onDismiss)
 	}
@@ -325,10 +294,7 @@ class Ui(val context: Context, val colors: Colors) {
 		val holder = FrameLayout(context)
 		val scrim = object : View(context) {
 			override fun hasOverlappingRendering() = false
-		}.apply {
-			setBackgroundColor(withAlpha(Color.BLACK, 0.5f))
-			alpha = 0f
-		}
+		}.apply { setBackgroundColor(withAlpha(Color.BLACK, 0.5f)); alpha = 0f }
 		// Not clickable, so taps beside the content fall through to the scrim
 		val frame = FrameLayout(context)
 		content.background = background

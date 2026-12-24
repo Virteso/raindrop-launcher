@@ -85,10 +85,7 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 		pad(16, 8, 16, 8)
 		addView(time)
 		addView(date)
-		if (interactive) {
-			background = ripple()
-			setOnClickListener { openClockApp(context) }
-		}
+		if (interactive) { background = ripple(); setOnClickListener { openClockApp(context) } }
 	}
 
 	fun setLook(look: Look) {
@@ -113,9 +110,7 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 	private fun update() {
 		val now = Date()
 		time.text = DateFormat.getTimeFormat(context).format(now)
-		look?.let {
-			date.text = it.style.dateFormat.format(now, resources.configuration.locales[0])
-		}
+		look?.let { date.text = it.style.dateFormat.format(now, resources.configuration.locales[0]) }
 	}
 
 	override fun onVisibilityAggregated(isVisible: Boolean) {
@@ -230,9 +225,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 		buttonRow.layoutDirection = LAYOUT_DIRECTION_LTR
 		extraStart = addButton()
 		previous = addButton(R.drawable.ic_previous, "Previous") { it.transportControls.skipToPrevious() }
-		playPause = addButton(R.drawable.ic_play, "Play") {
-			if (watcher.isPlaying) it.transportControls.pause() else it.transportControls.play()
-		}
+		playPause = addButton(R.drawable.ic_play, "Play") { if (watcher.isPlaying) it.transportControls.pause() else it.transportControls.play() }
 		next = addButton(R.drawable.ic_next, "Next") { it.transportControls.skipToNext() }
 		extraEnd = addButton()
 		items(extraStart, extraEnd).forEach {
@@ -371,10 +364,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 	private fun update() {
 		val controller = watcher.controller
 		visibility = if (controller == null) GONE else VISIBLE
-		if (controller == null) {
-			removeCallbacks(ticker)
-			return
-		}
+		if (controller == null) { removeCallbacks(ticker); return }
 		if (watcher.metadata !== shownMetadata) showMetadata(watcher.metadata)
 
 		val state = watcher.state
@@ -423,9 +413,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 		view.visibility = if (icon == null) INVISIBLE else VISIBLE
 		view.setImageDrawable(icon)
 		view.contentDescription = action?.name
-		view.setOnClickListener {
-			if (action != null) controller.transportControls.sendCustomAction(action, action.extras)
-		}
+		view.setOnClickListener { if (action != null) controller.transportControls.sendCustomAction(action, action.extras) }
 	}
 
 	/** Moves the seek bar to where the media is, and again every second while it plays on screen. */
@@ -476,17 +464,11 @@ private class MediaWatcher(private val context: Context, private val onChange: (
 		override fun onMetadataChanged(metadata: MediaMetadata?) = update()
 		override fun onSessionDestroyed() = update()
 	}
-	private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
-		setControllers(list ?: ArrayList())
-	}
+	private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> setControllers(list ?: ArrayList()) }
 
 	fun start() {
 		if (listening) return
-		if (!hasMediaAccess(context)) {
-			controller = null
-			onChange()
-			return
-		}
+		if (!hasMediaAccess(context)) { controller = null; onChange(); return }
 		try {
 			val component = mediaListenerComponent(context)
 			sessionManager.addOnActiveSessionsChangedListener(sessionsListener, component, handler)
@@ -519,9 +501,7 @@ private class MediaWatcher(private val context: Context, private val onChange: (
 		val state = { c: MediaController -> c.playbackState?.state }
 		val playing = controllers.firstOrNull { state(it) == PlaybackState.STATE_PLAYING }
 		// Otherwise keep the shown session while it's paused or loading, so it can be resumed
-		val kept = controller?.let { shown ->
-			controllers.firstOrNull { it.sessionToken == shown.sessionToken }
-		}?.takeIf { isKept(state(it)) }
+		val kept = controller?.let { shown -> controllers.firstOrNull { it.sessionToken == shown.sessionToken } }?.takeIf { isKept(state(it)) }
 		val current = playing ?: kept
 		if (newMetadata || current?.sessionToken != controller?.sessionToken) metadata = current?.metadata
 		controller = current
@@ -550,22 +530,14 @@ private class MediaWatcher(private val context: Context, private val onChange: (
  */
 class WidgetPager(context: Context) : FrameLayout(context) {
 	var dotColor = Color.WHITE
-		set(value) {
-			field = value
-			invalidate()
-		}
+		set(value) { field = value; invalidate() }
 
 	/** Shown whenever it appears (the media controls once something plays). */
 	var preferred: View? = null
 
 	/** Where the favorites start, px from the pager's top: at least this tall. */
 	var anchor = 0
-		set(value) {
-			if (field != value) {
-				field = value
-				requestLayout()
-			}
-		}
+		set(value) { if (field != value) { field = value; requestLayout() } }
 
 	/**
 	 * The room left free on both sides of the widgets, unless they were placed elsewhere: the pager
@@ -640,11 +612,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 		}
 		toShow?.let {
 			val index = pages.indexOf(it)
-			if (index >= 0) {
-				settling?.cancel()
-				position = index.toFloat()
-				toShow = null
-			}
+			if (index >= 0) { settling?.cancel(); position = index.toFloat(); toShow = null }
 		}
 		val width = MeasureSpec.getSize(widthMeasureSpec)
 		val inner = width - paddingLeft - paddingRight
@@ -691,10 +659,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 		invalidate()
 	}
 	override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-		if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-			velocity?.clear()
-			if (velocity == null) velocity = VelocityTracker.obtain()
-		}
+		if (event.actionMasked == MotionEvent.ACTION_DOWN) { velocity?.clear(); if (velocity == null) velocity = VelocityTracker.obtain() }
 		velocity?.addMovement(event)
 		return super.dispatchTouchEvent(event)
 	}
@@ -705,10 +670,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 			MotionEvent.ACTION_DOWN -> {
 				down(event)
 				// Catching a settling widget continues the drag
-				if (settling?.isRunning == true) {
-					settling?.cancel()
-					startDrag()
-				}
+				if (settling?.isRunning == true) { settling?.cancel(); startDrag() }
 			}
 
 			MotionEvent.ACTION_MOVE -> if (!dragging && isSideways(event)) startDrag()
@@ -732,11 +694,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 				}
 			}
 
-			MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
-				dragging = false
-				settle()
-				return true
-			}
+			MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) { dragging = false; settle(); return true }
 		}
 		// Long press on empty space; always true so the drag's moves arrive here
 		super.onTouchEvent(event)
@@ -775,10 +733,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 		settling = ValueAnimator.ofFloat(position, target).apply {
 			duration = 200
 			interpolator = DecelerateInterpolator()
-			addUpdateListener {
-				position = it.animatedValue as Float
-				place()
-			}
+			addUpdateListener { position = it.animatedValue as Float; place() }
 			start()
 		}
 	}
@@ -835,10 +790,7 @@ class WidgetHostView(context: Context) : AppWidgetHostView(context) {
 
 	/** While set, size changes aren't passed on to the widget (see [WidgetEditor]). */
 	var resizing = false
-		set(value) {
-			field = value
-			if (!value) reportSize()
-		}
+		set(value) { field = value; if (!value) reportSize() }
 
 	private val slop = ViewConfiguration.get(context).scaledTouchSlop
 	private var downX = 0f
@@ -933,10 +885,7 @@ class WidgetEditor(context: Context) : FrameLayout(context) {
 	var target: View? = null
 		private set
 	var colors: Colors? = null
-		set(value) {
-			field = value
-			if (value != null) buildButtons(value)
-		}
+		set(value) { field = value; if (value != null) buildButtons(value) }
 	private var color = Color.WHITE
 	private val buttons = LinearLayout(context)
 	private var pager: WidgetPager? = null
@@ -952,10 +901,7 @@ class WidgetEditor(context: Context) : FrameLayout(context) {
 	private val redrawn: () -> Unit = {
 		val view = target as? WidgetHostView
 		val before = beforeFit
-		if (view != null && before != null && view.layoutId != fitLayout) {
-			beforeFit = null
-			pager?.setPlace(view, before)
-		}
+		if (view != null && before != null && view.layoutId != fitLayout) { beforeFit = null; pager?.setPlace(view, before) }
 	}
 
 	private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -990,10 +936,7 @@ class WidgetEditor(context: Context) : FrameLayout(context) {
 			finish()
 		}, LinearLayout.LayoutParams(context.dp(48), context.dp(48)).apply { marginEnd = context.dp(12) })
 		buttons.addView(ui.iconButton(R.drawable.ic_delete, "Remove widget", Ui.ButtonStyle.TONAL) {
-			if (target != null) {
-				finish(keep = false)
-				onRemove()
-			}
+			if (target != null) { finish(keep = false); onRemove() }
 		}, LinearLayout.LayoutParams(context.dp(48), context.dp(48)))
 	}
 
@@ -1023,10 +966,7 @@ class WidgetEditor(context: Context) : FrameLayout(context) {
 		beforeFit = null
 		removeCallbacks(fit)
 		view.removeOnLayoutChangeListener(follow)
-		(view as? WidgetHostView)?.apply {
-			onUpdated = null
-			resizing = false
-		}
+		(view as? WidgetHostView)?.apply { onUpdated = null; resizing = false }
 		val pager = pager ?: return
 		if (keep) onDone(if (pager.isPlaced(view)) pager.placeOf(view) else null)
 	}

@@ -26,9 +26,7 @@ fun getInstalledApps(context: Context, iconSize: Int, packageName: String? = nul
 	val pm = context.packageManager
 	val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
 	return pm.queryIntentActivities(intent, 0).distinctBy { it.activityInfo.packageName }
-		.map {
-			AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.loadIcon(pm).toUnmaskedBitmap(iconSize))
-		}.sortedByLabel()
+		.map { AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.loadIcon(pm).toUnmaskedBitmap(iconSize)) }.sortedByLabel()
 }
 
 /**
@@ -42,10 +40,7 @@ private fun Drawable.toUnmaskedBitmap(size: Int): Bitmap {
 	val canvas = Canvas(bitmap)
 	if (this is AdaptiveIconDrawable) {
 		val overhang = size / 4
-		listOfNotNull(background, foreground).forEach { layer ->
-			layer.setBounds(-overhang, -overhang, size + overhang, size + overhang)
-			layer.draw(canvas)
-		}
+		listOfNotNull(background, foreground).forEach { layer -> layer.setBounds(-overhang, -overhang, size + overhang, size + overhang); layer.draw(canvas) }
 	} else {
 		setBounds(0, 0, size, size)
 		draw(canvas)

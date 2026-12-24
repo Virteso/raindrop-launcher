@@ -66,9 +66,6 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		private const val INDEX_LEFT = "index_left"
 		private const val HOME_ALIGN = "home_align"
 		private const val LIST_ALIGN = "list_align"
-
-		/** Replaced by the four above; still their default. */
-		private const val OLD_MIRRORED = "list_mirrored"
 		private const val ICON_SIZE = "icon_size" // dp
 		private const val TEXT_SIZE = "text_size" // sp
 		private const val ROW_SPACING = "row_spacing" // dp
@@ -111,38 +108,32 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		val p = prefs
 		val appFont = p.getString(LIST_FONT, null)
 		val clockFont = p.getString(CLOCK_FONT, null)
-		val iconSize = size(ICON_SIZE, "app_scale", ListStyle.DEFAULT_ICON_SIZE)
-		val mirrored = p.getBoolean(OLD_MIRRORED, false)
 		return ListStyle(
 			appFont = FontChoice.fromId(appFont),
 			// Until set separately, the alphabet uses the app font
 			indexFont = FontChoice.fromId(p.getString(INDEX_FONT, appFont)),
-			iconSize = iconSize,
-			// Until set separately, these follow the icon size (as they always did before)
-			textSize = p.getInt(TEXT_SIZE, iconSize / 2),
-			rowSpacing = p.getInt(ROW_SPACING, iconSize / 2),
-			indexSize = size(INDEX_SIZE, "index_scale", ListStyle.DEFAULT_INDEX_SIZE),
+			iconSize = p.getInt(ICON_SIZE, ListStyle.DEFAULT_ICON_SIZE),
+			textSize = p.getInt(TEXT_SIZE, ListStyle.DEFAULT_TEXT_SIZE),
+			rowSpacing = p.getInt(ROW_SPACING, ListStyle.DEFAULT_ROW_SPACING),
+			indexSize = p.getInt(INDEX_SIZE, ListStyle.DEFAULT_INDEX_SIZE),
 			iconShape = IconShape.values().firstOrNull { it.name == p.getString(ICON_SHAPE, null) } ?: IconShape.SYSTEM,
 			iconRoundness = p.getFloat(ICON_ROUNDNESS, ListStyle.DEFAULT_ICON_ROUNDNESS),
-			iconRight = p.getBoolean(ICON_RIGHT, mirrored),
-			indexLeft = p.getBoolean(INDEX_LEFT, mirrored),
-			homeAlign = align(HOME_ALIGN, mirrored),
-			listAlign = align(LIST_ALIGN, mirrored),
+			iconRight = p.getBoolean(ICON_RIGHT, false),
+			indexLeft = p.getBoolean(INDEX_LEFT, false),
+			homeAlign = align(HOME_ALIGN),
+			listAlign = align(LIST_ALIGN),
 			clockFont = FontChoice.fromId(clockFont),
-			clockSize = size(CLOCK_SIZE, "clock_scale", ListStyle.DEFAULT_CLOCK_SIZE),
+			clockSize = p.getInt(CLOCK_SIZE, ListStyle.DEFAULT_CLOCK_SIZE),
 			showDate = p.getBoolean(SHOW_DATE, true),
 			dateFormat = DateStyle.values().firstOrNull { it.name == p.getString(DATE_FORMAT, null) } ?: DateStyle.TEXT,
 			// Until set separately, the date uses the clock font
 			dateFont = FontChoice.fromId(p.getString(DATE_FONT, clockFont)),
-			dateSize = size(DATE_SIZE, "date_scale", ListStyle.DEFAULT_DATE_SIZE)
+			dateSize = p.getInt(DATE_SIZE, ListStyle.DEFAULT_DATE_SIZE)
 		)
 	}
 
-	private fun align(key: String, mirrored: Boolean) =
-		ListAlign.values().firstOrNull { it.name == prefs.getString(key, null) } ?: if (mirrored) ListAlign.RIGHT else ListAlign.LEFT
-
-	/** Until set, from [oldScaleKey]: sizes were stored as multipliers of the default before. */
-	private fun size(key: String, oldScaleKey: String, default: Int) = prefs.getInt(key, Math.round(default * prefs.getFloat(oldScaleKey, 1f)))
+	private fun align(key: String) =
+		ListAlign.values().firstOrNull { it.name == prefs.getString(key, null) } ?: ListAlign.LEFT
 
 	/** The color is [wallpaperHsl] (if known) until one is chosen (see setTheme). */
 	fun theme(wallpaperHsl: FloatArray?): ThemeSettings {

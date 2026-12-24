@@ -666,7 +666,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 			// By default, just above the favorites, as before widgets could be placed
 			val x = (place?.x ?: (inset + p.marginStart)).clamp(0, maxOf(0, slotWidth - w))
 			// (one that needs more than its saved height grows upwards)
-			val y = maxOf(minTop, place?.let { it -> it.y + it.height - h } ?: (anchor - paddingBottom - h - p.bottomMargin))
+			val y = maxOf(minTop, place?.let { it.y + it.height - h } ?: (anchor - paddingBottom - h - p.bottomMargin))
 			laidOut[it] = WidgetPlace(x, y, w, h)
 			bottom = maxOf(bottom, y + h)
 		}

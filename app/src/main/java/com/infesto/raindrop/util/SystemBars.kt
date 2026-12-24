@@ -19,8 +19,7 @@ fun Activity.setUpEdgeToEdge() {
 
 /** Sets the status/navigation bar icon color (the bars themselves stay transparent). */
 fun Activity.applySystemBarIcons(setting: SystemBarIcons) {
-	val night =
-		resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+	val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 	val darkIcons = when (setting) {
 		SystemBarIcons.DEVICE -> !night
 		SystemBarIcons.LIGHT -> true

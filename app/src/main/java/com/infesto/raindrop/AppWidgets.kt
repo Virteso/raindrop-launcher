@@ -30,8 +30,7 @@ import java.util.Collections
 class AppWidgets(private val activity: MainActivity) {
 	private val manager = AppWidgetManager.getInstance(activity)
 	private val host = object : AppWidgetHost(activity, HOST_ID) {
-		override fun onCreateView(context: Context, id: Int, info: AppWidgetProviderInfo?) =
-			WidgetHostView(context)
+		override fun onCreateView(context: Context, id: Int, info: AppWidgetProviderInfo?) = WidgetHostView(context)
 	}
 
 	/** The widget being added while the bind permission or its configure screen is open. */
@@ -103,10 +102,7 @@ class AppWidgets(private val activity: MainActivity) {
 		if (list.childCount == 0) list.addView(ui.text("No widgets installed").apply {
 			pad(24, 16, 24, 16)
 		})
-		sheet = ui.sheet(ui.vertical(
-			ui.sectionTitle("Add widget"),
-			MaxHeightScrollView(activity, ui.dp(420)).apply { addView(list) }
-		))
+		sheet = ui.sheet(ui.vertical(ui.sectionTitle("Add widget"), MaxHeightScrollView(activity, ui.dp(420)).apply { addView(list) }))
 	}
 
 	private fun add(info: AppWidgetProviderInfo) {
@@ -172,8 +168,7 @@ class AppWidgets(private val activity: MainActivity) {
 	fun sizeLimits(id: Int, view: View, maxHeight: Int): IntArray {
 		val padX = view.paddingLeft + view.paddingRight
 		val padY = view.paddingTop + view.paddingBottom
-		val info = manager.getAppWidgetInfo(id)
-			?: return intArrayOf(view.width, view.width, view.height, view.height, padX, padY)
+		val info = manager.getAppWidgetInfo(id) ?: return intArrayOf(view.width, view.width, view.height, view.height, padX, padY)
 		val s = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 		val minWidth = (if (info.minResizeWidth in 1 until info.minWidth) info.minResizeWidth else info.minWidth) + padX
 		val minHeight = (if (info.minResizeHeight in 1 until info.minHeight) info.minResizeHeight else info.minHeight) + padY

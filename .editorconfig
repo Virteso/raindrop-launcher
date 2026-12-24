@@ -1,0 +1,20 @@
+root = true
+
+[*.kt]
+indent_style = tab
+tab_width = 4
+max_line_length = 160
+# Compact: calls and declarations stay on one line, also when longer (default: one argument per line)
+ij_kotlin_code_style_defaults = KOTLIN_OFFICIAL
+ij_kotlin_call_parameters_wrap = off
+ij_kotlin_call_parameters_new_line_after_left_paren = false
+ij_kotlin_call_parameters_right_paren_on_new_line = false
+ij_kotlin_method_parameters_wrap = off
+ij_kotlin_method_parameters_new_line_after_left_paren = false
+ij_kotlin_method_parameters_right_paren_on_new_line = false
+ij_kotlin_method_call_chain_wrap = off
+ij_kotlin_assignment_wrap = off
+ij_kotlin_extends_list_wrap = off
+ij_kotlin_wrap_expression_body_functions = 0
+ij_kotlin_wrap_elvis_expressions = 0
+ij_kotlin_allow_trailing_comma = false

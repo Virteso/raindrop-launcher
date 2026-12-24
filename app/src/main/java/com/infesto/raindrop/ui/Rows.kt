@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Typeface
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -16,6 +15,7 @@ import android.view.View
 import com.infesto.raindrop.data.models.AppInfo
 import com.infesto.raindrop.data.models.IconShape
 import com.infesto.raindrop.data.models.LauncherItem
+import com.infesto.raindrop.data.models.ListAlign
 import com.infesto.raindrop.data.models.ListStyle
 import kotlin.math.abs
 import kotlin.math.cos
@@ -23,15 +23,15 @@ import kotlin.math.pow
 import kotlin.math.sign
 import kotlin.math.sin
 
-/** Height of an app/folder row in dp (times the app scale): 32dp icon + 2 x 8dp padding. */
-const val ITEM_ROW_HEIGHT = 48
-
-/** Fixed height of letter headers in dp (times the app scale), so scroll positions need no measuring. */
-const val LETTER_HEADER_HEIGHT = 40
-
-/** Height (px) of an app/folder row, or of a letter [header], at the app [scale]. */
-fun rowHeight(context: Context, scale: Float, header: Boolean = false): Int =
-	Math.round(context.resources.displayMetrics.density * (if (header) LETTER_HEADER_HEIGHT else ITEM_ROW_HEIGHT) * scale)
+/**
+ * Height (px) of an app/folder row, or of a letter [header], including the space between rows.
+ * Fixed, so scroll positions need no measuring.
+ */
+fun rowHeight(context: Context, style: ListStyle, header: Boolean = false): Int {
+	val text = context.spf(style.textSize * 1.5f)
+	val content = if (header) text else maxOf(text, context.dpf(style.iconSize.toFloat()))
+	return Math.round(content + context.dpf(style.rowSpacing.toFloat()))
+}
 
 interface ItemCallbacks {
 	fun onApp(app: AppInfo)
@@ -60,12 +60,7 @@ object IconDraw {
 		val shape = style.iconShape
 		// The device's own icon mask (as used by the system launcher), from a throwaway adaptive icon
 		if (shape == IconShape.SYSTEM) {
-			return systemMask ?: Path(
-				AdaptiveIconDrawable(
-					ColorDrawable(),
-					ColorDrawable()
-				).iconMask
-			).also { systemMask = it }
+			return systemMask ?: Path(AdaptiveIconDrawable(ColorDrawable(), ColorDrawable()).iconMask).also { systemMask = it }
 		}
 		val roundness = style.iconRoundness
 		if (shape == builtShape && roundness == builtRoundness) return shapePath
@@ -100,14 +95,7 @@ object IconDraw {
 		shape(style).transform(matrix, path)
 	}
 
-	fun drawApp(
-		canvas: Canvas,
-		app: AppInfo,
-		left: Float,
-		top: Float,
-		size: Float,
-		style: ListStyle
-	) {
+	fun drawApp(canvas: Canvas, app: AppInfo, left: Float, top: Float, size: Float, style: ListStyle) {
 		val bitmap = app.icon ?: return
 		val shader = app.shader ?: return
 		matrix.setScale(size / bitmap.width, size / bitmap.height)
@@ -120,15 +108,7 @@ object IconDraw {
 	}
 
 	/** A tile in the style's icon shape showing up to the first four app icons in a 2x2 grid. */
-	fun drawFolder(
-		canvas: Canvas,
-		apps: List<AppInfo>,
-		left: Float,
-		top: Float,
-		size: Float,
-		style: ListStyle,
-		background: Int
-	) {
+	fun drawFolder(canvas: Canvas, apps: List<AppInfo>, left: Float, top: Float, size: Float, style: ListStyle, background: Int) {
 		shapeAt(style, left, top, size)
 		fillPaint.color = background
 		canvas.drawPath(path, fillPaint)
@@ -137,14 +117,7 @@ object IconDraw {
 		val gap = size * 2 / 32
 		val start = (size - 2 * cell - gap) / 2
 		for (i in 0 until minOf(4, apps.size)) {
-			drawApp(
-				canvas,
-				apps[i],
-				left + start + (i % 2) * (cell + gap),
-				top + start + (i / 2) * (cell + gap),
-				cell,
-				style
-			)
+			drawApp(canvas, apps[i], left + start + (i % 2) * (cell + gap), top + start + (i / 2) * (cell + gap), cell, style)
 		}
 	}
 }
@@ -162,30 +135,20 @@ class IconView(
 ) : View(context) {
 	private val folderColor = folderBackground(colors)
 
-	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-		setMeasuredDimension(sizePx, sizePx)
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(sizePx, sizePx)
 
 	override fun onDraw(canvas: Canvas) {
 		val size = sizePx.toFloat()
 		when (item) {
 			is LauncherItem.App -> IconDraw.drawApp(canvas, item.app, 0f, 0f, size, style)
-			is LauncherItem.Folder -> IconDraw.drawFolder(
-				canvas,
-				item.apps,
-				0f,
-				0f,
-				size,
-				style,
-				folderColor
-			)
+			is LauncherItem.Folder -> IconDraw.drawFolder(canvas, item.apps, 0f, 0f, size, style, folderColor)
 		}
 	}
 }
 
 /**
  * One launcher list row, drawn directly (no child views): an app or folder (icon + label), a letter
- * header, or an action with a [Drawable] icon. Sized by the [Look]'s app scale. Mirrors itself in a
- * right-to-left layout.
+ * header, or an action with a [Drawable] icon. Sizes, icon side and alignment come from the [Look].
  */
 class ItemRow(context: Context) : View(context) {
 	private var look: Look? = null
@@ -195,6 +158,9 @@ class ItemRow(context: Context) : View(context) {
 	private var drawable: Drawable? = null
 	private var header = false
 	private var showLabel = true
+
+	/** Null: aligned like the app list. */
+	var align: ListAlign? = null
 
 	/** Letter group of this row (alpha while scrubbing). */
 	var letter: Char? = null
@@ -226,7 +192,7 @@ class ItemRow(context: Context) : View(context) {
 	}
 
 	private fun set(look: Look, label: String, header: Boolean) {
-		val resize = this.look?.style?.appScale != look.style.appScale || this.header != header
+		val resize = this.look !== look || this.header != header
 		this.look = look
 		this.label = label
 		contentDescription = label
@@ -239,10 +205,7 @@ class ItemRow(context: Context) : View(context) {
 	override fun hasOverlappingRendering() = false
 
 	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-		setMeasuredDimension(
-			MeasureSpec.getSize(widthMeasureSpec),
-			rowHeight(context, look?.style?.appScale ?: 1f, header)
-		)
+		setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), look?.let { rowHeight(context, it.style, header) } ?: 0)
 	}
 
 	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -251,41 +214,43 @@ class ItemRow(context: Context) : View(context) {
 
 	override fun onDraw(canvas: Canvas) {
 		val look = look ?: return
+		val style = look.style
 		val colors = look.colors
-		val scale = look.style.appScale
-		val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
 		val pad = 16 * density
+		// The room the icon takes beside the label; headers have no icon
+		val iconSize = if (header) 0f else style.iconSize * density
+		val gap = if (header || !showLabel) 0f else pad
 
-		// x of something [w] wide placed [start] from the start edge
-		fun x(start: Float, w: Float = 0f) = if (rtl) width - start - w else start
-
-		if (header) {
-			drawLabel(canvas, label ?: return, pad, look.indexFont, 16 * scale, colors.primary, rtl)
-			return
+		var labelWidth = 0f
+		var shown: CharSequence = ""
+		if (header || showLabel) {
+			paint.typeface = if (header) look.indexFont else look.appFont
+			paint.textSize = context.spf(style.textSize.toFloat())
+			paint.color = if (header) colors.primary else colors.onBackground
+			// Long names are cut to one line instead of growing the row
+			shown = shownLabel ?: TextUtils.ellipsize(
+				label ?: return,
+				paint,
+				width - 2 * pad - iconSize - gap,
+				TextUtils.TruncateAt.END
+			).also { shownLabel = it }
+			labelWidth = paint.measureText(shown, 0, shown.length)
 		}
-		val iconSize = 32 * density * scale
+
+		// Icon and label are aligned together
+		val total = iconSize + gap + labelWidth
+		val start = when (align ?: style.listAlign) {
+			ListAlign.LEFT -> pad
+			ListAlign.CENTER -> (width - total) / 2
+			ListAlign.RIGHT -> width - pad - total
+		}
+		val left = if (style.iconRight) start + labelWidth + gap else start
 		val top = (height - iconSize) / 2
-		val left = x(pad, iconSize)
 		when (val item = item) {
-			is LauncherItem.App -> IconDraw.drawApp(
-				canvas,
-				item.app,
-				left,
-				top,
-				iconSize,
-				look.style
-			)
+			is LauncherItem.App -> IconDraw.drawApp(canvas, item.app, left, top, iconSize, style)
 
 			is LauncherItem.Folder ->
-				IconDraw.drawFolder(
-					canvas,
-					item.apps,
-					left,
-					top,
-					iconSize,
-					look.style,
-					folderBackground(colors)
-				)
+				IconDraw.drawFolder(canvas, item.apps, left, top, iconSize, style, folderBackground(colors))
 
 			null -> drawable?.let {
 				val size = Math.round(24 * density)
@@ -296,41 +261,8 @@ class ItemRow(context: Context) : View(context) {
 				it.draw(canvas)
 			}
 		}
-		if (showLabel) {
-			drawLabel(
-				canvas,
-				label ?: return,
-				pad + iconSize + 16 * density * scale,
-				look.appFont,
-				16 * scale,
-				colors.onBackground,
-				rtl
-			)
-		}
-	}
-
-	private fun drawLabel(
-		canvas: Canvas,
-		text: String,
-		start: Float,
-		typeface: Typeface,
-		sizeSp: Float,
-		color: Int,
-		rtl: Boolean
-	) {
-		paint.typeface = typeface
-		paint.textSize = context.spf(sizeSp)
-		paint.color = color
-		paint.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
-		// Long names are cut to one line instead of growing the row
-		val shown = shownLabel ?: TextUtils.ellipsize(
-			text,
-			paint,
-			width - start - 16 * density,
-			TextUtils.TruncateAt.END
-		)
-			.also { shownLabel = it }
+		val textX = if (style.iconRight) start else start + iconSize + gap
 		val baseline = height / 2f - (paint.ascent() + paint.descent()) / 2
-		canvas.drawText(shown, 0, shown.length, if (rtl) width - start else start, baseline, paint)
+		canvas.drawText(shown, 0, shown.length, textX, baseline, paint)
 	}
 }

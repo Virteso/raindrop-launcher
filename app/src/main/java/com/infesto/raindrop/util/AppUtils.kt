@@ -27,11 +27,7 @@ fun getInstalledApps(context: Context, iconSize: Int, packageName: String? = nul
 	val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
 	return pm.queryIntentActivities(intent, 0).distinctBy { it.activityInfo.packageName }
 		.map {
-			AppInfo(
-				it.loadLabel(pm).toString(),
-				it.activityInfo.packageName,
-				it.loadIcon(pm).toUnmaskedBitmap(iconSize)
-			)
+			AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.loadIcon(pm).toUnmaskedBitmap(iconSize))
 		}.sortedByLabel()
 }
 
@@ -61,10 +57,7 @@ private fun Drawable.toUnmaskedBitmap(size: Int): Bitmap {
 			if (side < size) {
 				val scale = size.toFloat() / side
 				bitmap.eraseColor(Color.TRANSPARENT)
-				setBounds(
-					(-left * scale).toInt(), (-top * scale).toInt(),
-					((size - left) * scale).toInt(), ((size - top) * scale).toInt()
-				)
+				setBounds((-left * scale).toInt(), (-top * scale).toInt(), ((size - left) * scale).toInt(), ((size - top) * scale).toInt())
 				draw(canvas)
 			}
 		}
@@ -98,11 +91,7 @@ private fun drawnBounds(bitmap: Bitmap): FloatArray? {
 	if (maxX < 0) return null
 	val side = maxOf(maxX - minX, maxY - minY) + 1
 	// The shorter side is centered within the square
-	return floatArrayOf(
-		minX - (side - (maxX - minX + 1)) / 2f,
-		minY - (side - (maxY - minY + 1)) / 2f,
-		side.toFloat()
-	)
+	return floatArrayOf(minX - (side - (maxX - minX + 1)) / 2f, minY - (side - (maxY - minY + 1)) / 2f, side.toFloat())
 }
 
 /**
@@ -115,8 +104,7 @@ fun isLauncherChange(context: Context, pkg: String, intent: Intent): Boolean {
 	if (pkg in changed) return true
 	val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
 	// Disabled ones too: the alias just switched away from is disabled now
-	return context.packageManager.queryIntentActivities(launcher, PackageManager.MATCH_DISABLED_COMPONENTS)
-		.any { it.activityInfo.name in changed }
+	return context.packageManager.queryIntentActivities(launcher, PackageManager.MATCH_DISABLED_COMPONENTS).any { it.activityInfo.name in changed }
 }
 
 fun launchApp(context: Context, app: AppInfo) {
@@ -146,8 +134,7 @@ fun appShortcuts(context: Context, packageName: String): List<ShortcutInfo> {
 }
 
 fun shortcutIcon(context: Context, shortcut: ShortcutInfo): Drawable? =
-	context.getSystemService(LauncherApps::class.java)
-		.getShortcutIconDrawable(shortcut, context.resources.displayMetrics.densityDpi)
+	context.getSystemService(LauncherApps::class.java).getShortcutIconDrawable(shortcut, context.resources.displayMetrics.densityDpi)
 
 fun launchShortcut(context: Context, shortcut: ShortcutInfo) {
 	try {
@@ -158,28 +145,19 @@ fun launchShortcut(context: Context, shortcut: ShortcutInfo) {
 }
 
 /** Opens the system settings page for [packageName]. */
-fun openAppSettings(context: Context, packageName: String) =
-	startForPackage(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageName)
+fun openAppSettings(context: Context, packageName: String) = startForPackage(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageName)
 
 /** Asks the system to uninstall [packageName]. */
-fun uninstallApp(context: Context, packageName: String) =
-	startForPackage(context, Intent.ACTION_DELETE, packageName)
+fun uninstallApp(context: Context, packageName: String) = startForPackage(context, Intent.ACTION_DELETE, packageName)
 
 private fun startForPackage(context: Context, action: String, packageName: String) {
-	context.startActivity(
-		Intent(action, Uri.fromParts("package", packageName, null)).addFlags(
-			Intent.FLAG_ACTIVITY_NEW_TASK
-		)
-	)
+	context.startActivity(Intent(action, Uri.fromParts("package", packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 /** Whether this app is currently the default home app. */
 fun isDefaultLauncher(context: Context): Boolean {
 	val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-	return context.packageManager.resolveActivity(
-		intent,
-		0
-	)?.activityInfo?.packageName == context.packageName
+	return context.packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName == context.packageName
 }
 
 /** Opens the system screen for choosing the home app. */
@@ -187,9 +165,6 @@ fun openHomeSettings(context: Context) {
 	try {
 		context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 	} catch (_: Exception) {
-		context.startActivity(
-			Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-		)
+		context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 	}
 }

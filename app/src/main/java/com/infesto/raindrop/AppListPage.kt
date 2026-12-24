@@ -2,6 +2,7 @@ package com.infesto.raindrop
 
 import android.view.View
 import com.infesto.raindrop.data.models.LauncherState
+import com.infesto.raindrop.data.models.ListAlign
 import com.infesto.raindrop.ui.AppListView
 import com.infesto.raindrop.ui.Colors
 import com.infesto.raindrop.ui.FAVORITES_MARK
@@ -9,13 +10,12 @@ import com.infesto.raindrop.ui.ItemCallbacks
 import com.infesto.raindrop.ui.Look
 import com.infesto.raindrop.ui.ManageMode
 import com.infesto.raindrop.ui.SETTINGS_MARK
-import com.infesto.raindrop.ui.SIDE_INDEX_WIDTH
 import com.infesto.raindrop.ui.SettingsScreen
 import com.infesto.raindrop.ui.SideIndexView
 import com.infesto.raindrop.ui.dp
-import com.infesto.raindrop.ui.layoutDirection
-import com.infesto.raindrop.ui.listStartPadding
+import com.infesto.raindrop.ui.direction
 import com.infesto.raindrop.ui.rowHeight
+import com.infesto.raindrop.ui.setListPadding
 import com.infesto.raindrop.util.openAppSettings
 
 /**
@@ -67,8 +67,8 @@ class AppListPage(private val activity: MainActivity, callbacks: ItemCallbacks) 
 	}
 
 	fun applyLook(look: Look, colors: Colors) {
-		list.layoutDirection = look.style.layoutDirection
-		sideIndex.layoutDirection = look.style.layoutDirection
+		list.layoutDirection = direction(look.style.listAlign == ListAlign.RIGHT)
+		sideIndex.layoutDirection = direction(look.style.indexLeft)
 		list.look = look
 		sideIndex.look = look
 		// Optional black layer behind the app list
@@ -102,15 +102,11 @@ class AppListPage(private val activity: MainActivity, callbacks: ItemCallbacks) 
 	fun layout(anchorY: Int, sideInset: Int, insetTop: Int, insetBottom: Int) {
 		this.anchorY = anchorY
 		val listTop = insetTop + activity.dp(16)
-		list.setPaddingRelative(
-			listStartPadding(activity, sideInset),
-			listTop,
-			activity.dp(SIDE_INDEX_WIDTH),
-			insetBottom + activity.dp(16)
-		)
+		val style = activity.model.listStyle
+		list.setListPadding(style, style.listAlign, sideInset, listTop, insetBottom + activity.dp(16))
 		// Space above the first letter so that, unscrolled, its first app sits at the anchor too
 		// (the same place scrubbing puts every letter's first app)
-		val headerHeight = rowHeight(activity, activity.model.listStyle.appScale, header = true)
+		val headerHeight = rowHeight(activity, style, header = true)
 		list.setLeadingSpace((anchorY - listTop - headerHeight).coerceAtLeast(0))
 		// Starts on the favorites' top edge, leaving the area above free like on the home screen
 		sideIndex.topSpace = anchorY

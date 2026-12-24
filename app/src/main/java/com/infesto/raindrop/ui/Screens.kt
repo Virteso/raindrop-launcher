@@ -1,3 +1,6 @@
+// (size) values(), not entries: entries pulls in Kotlin's EnumEntries list classes
+@file:Suppress("EnumValuesSoftDeprecate")
+
 package com.infesto.raindrop.ui
 
 import android.annotation.SuppressLint
@@ -13,6 +16,7 @@ import android.widget.ScrollView
 import com.infesto.raindrop.MainActivity
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.LauncherModel
+import com.infesto.raindrop.data.models.ListAlign
 import com.infesto.raindrop.util.hasMediaAccess
 import com.infesto.raindrop.util.items
 import com.infesto.raindrop.util.openMediaAccessSettings
@@ -105,24 +109,13 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 		scaffold(
 			ui, "Raindrop Settings", scrollList(
 				ui, items(
-			ui.menuItem(
-				"Theme",
-				R.drawable.ic_brush
-			) { activity.settings.push(ThemeScreen(activity)) },
+			ui.menuItem("Theme", R.drawable.ic_brush) { activity.settings.push(ThemeScreen(activity)) },
 			ui.menuItem("Alphabet", ui.textIcon("Abc")) {
-				activity.settings.push(
-					AlphabetScreen(
-						activity
-					)
-				)
+				activity.settings.push(AlphabetScreen(activity))
 			},
 			ui.menuItem("Apps", R.drawable.ic_apps) { activity.settings.push(AppsScreen(activity)) },
 			ui.menuItem("Clock", R.drawable.ic_schedule) {
-				activity.settings.push(
-					ClockScreen(
-						activity
-					)
-				)
+				activity.settings.push(ClockScreen(activity))
 			},
 			ui.menuItem("Licenses", R.drawable.ic_info) { activity.settings.push(LicensesScreen(activity)) }
 		)))
@@ -135,12 +128,16 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 	private var showIndex = model.showHomeIndex
 	private var showClock = model.showHomeClock
 	private var showMedia = model.showHomeMedia
+	private var align = model.listStyle.homeAlign
 
 	private val changed get() = showLabels != model.showFavoriteLabels || showIndex != model.showHomeIndex ||
-			showClock != model.showHomeClock || showMedia != model.showHomeMedia
+			showClock != model.showHomeClock || showMedia != model.showHomeMedia ||
+			align != model.listStyle.homeAlign
 
 	override fun onLeave() {
-		if (changed) model.setHomeOptions(showLabels, showIndex, showClock, showMedia)
+		if (!changed) return
+		model.setHomeOptions(showLabels, showIndex, showClock, showMedia)
+		if (align != model.listStyle.homeAlign) model.setLook(model.listStyle.copy(homeAlign = align), model.theme)
 	}
 
 	override fun render() {
@@ -158,11 +155,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 			},
 			ui.switchRow("Show clock", showClock) { showClock = it; render() },
 			ui.menuItem("Clock style", R.drawable.ic_schedule) {
-				activity.settings.push(
-					ClockScreen(
-						activity
-					)
-				)
+				activity.settings.push(ClockScreen(activity))
 			},
 			ui.switchRow("Show media controls", showMedia) {
 				showMedia = it
@@ -172,18 +165,20 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 		))
 		if (showMedia && !mediaAccess) {
 			// Android only shares other apps' media sessions with apps that have notification access
-			items += ui.menuItem(
-				"Allow notification access (needed for media controls)",
-				R.drawable.ic_notifications
-			) {
+			items += ui.menuItem("Allow notification access (needed for media controls)", R.drawable.ic_notifications) {
 				openMediaAccessSettings(activity)
 			}
+		}
+		items += ui.sectionTitle("Alignment")
+		ListAlign.values().forEach {
+			items += ui.choiceRow(it.label, align == it) { align = it; render() }
 		}
 		val reset = resetButton(ui, changed) {
 			showLabels = model.showFavoriteLabels
 			showIndex = model.showHomeIndex
 			showClock = model.showHomeClock
 			showMedia = model.showHomeMedia
+			align = model.listStyle.homeAlign
 			render()
 		}
 		scaffold(ui, "Home Screen", scrollList(ui, items), reset)
@@ -193,7 +188,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 	private fun homePreview(ui: Ui): View {
 		val screenW = activity.screenWidth
 		val screenH = activity.screenHeight
-		val look = activity.look
+		val look = Look(activity, model.listStyle.copy(homeAlign = align), activity.look.colors)
 		val home = HomeView(activity, interactive = false)
 		home.bind(
 			HomeConfig(
@@ -216,7 +211,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 			topSpace = model.homeAnchorY(screenH)
 			bottomSpace = activity.insetBottom + dp(16)
 			lettersVisible = showIndex
-			layoutDirection = look.style.layoutDirection
+			layoutDirection = direction(look.style.indexLeft)
 		}
 		val frame = ScaledFrame(activity, screenW, screenH).apply {
 			addView(home)
@@ -228,14 +223,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 		val width = ((screenW - dp(32)) * 0.45f).toInt()
 		return FrameLayout(activity).apply {
 			pad(16, 16, 16, 16)
-			addView(
-				frame,
-				FrameLayout.LayoutParams(
-					width,
-					FrameLayout.LayoutParams.WRAP_CONTENT,
-					Gravity.CENTER_HORIZONTAL
-				)
-			)
+			addView(frame, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
 		}
 	}
 }

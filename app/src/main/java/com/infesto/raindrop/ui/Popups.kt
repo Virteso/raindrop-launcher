@@ -44,8 +44,7 @@ class Popup(
 		if (!isShowing) return
 		isShowing = false
 		Popups.closed(this)
-		content.context.getSystemService(InputMethodManager::class.java)
-			.hideSoftInputFromWindow(holder.windowToken, 0)
+		content.context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(holder.windowToken, 0)
 		holder.isEnabled = false
 		scrim.animate().alpha(0f).setDuration(EXIT_MS)
 		val out = content.animate().setDuration(EXIT_MS)
@@ -93,8 +92,7 @@ fun Ui.homeMenu(
 	onLauncherSettings: () -> Unit
 ) {
 	lateinit var dialog: Popup
-	fun item(label: String, icon: Int, action: () -> Unit) =
-		menuItem(label, icon, 12) { dialog.dismiss(); action() }
+	fun item(label: String, icon: Int, action: () -> Unit) = menuItem(label, icon, 12) { dialog.dismiss(); action() }
 	val items = listOfNotNull(
 		item("Edit home screen", R.drawable.ic_edit, onEditPosition),
 		item("Add widget", R.drawable.ic_add, onAddWidget),
@@ -121,12 +119,7 @@ fun favoriteAction(isFavorite: Boolean, run: () -> Unit) = SheetAction(
  * Long-press menu of an app or folder: its name, its [actions] as a row of evenly spread icons, the
  * app's own [shortcuts], and the launcher settings below. Any choice closes the sheet first.
  */
-fun Ui.actionSheet(
-	title: String,
-	actions: List<SheetAction>,
-	shortcuts: List<ShortcutInfo> = ArrayList(),
-	onLauncherSettings: () -> Unit
-) {
+fun Ui.actionSheet(title: String, actions: List<SheetAction>, shortcuts: List<ShortcutInfo> = ArrayList(), onLauncherSettings: () -> Unit) {
 	lateinit var dialog: Popup
 	val row = horizontal().apply { pad(16, 0, 16, 0) }
 	actions.forEach { action ->
@@ -164,10 +157,7 @@ fun Ui.actionSheet(
 /** Folder icon with a small [badge] (e.g. plus or cross) in its bottom-right corner. */
 private fun Ui.folderButton(badge: Int, description: String): View {
 	val frame = FrameLayout(context)
-	frame.addView(
-		icon(R.drawable.ic_folder),
-		FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)
-	)
+	frame.addView(icon(R.drawable.ic_folder), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
 	frame.addView(icon(badge, sizeDp = 14).apply {
 		// Cut-out behind the badge so it reads clearly over the folder outline
 		background = oval(colors.surfaceContainerLow)
@@ -197,11 +187,7 @@ fun Ui.folderDialog(
 		list.removeAllViews()
 		if (folder.apps.isEmpty()) {
 			list.addView(
-				text(
-					"This folder is empty. Long-press an app and choose \"Add to folder\".",
-					14f,
-					colors.onSurfaceVariant
-				).apply {
+				text("This folder is empty. Long-press an app and choose \"Add to folder\".", 14f, colors.onSurfaceVariant).apply {
 					pad(24, 8, 24, 8)
 				})
 		}
@@ -217,9 +203,7 @@ fun Ui.folderDialog(
 	fill(folder)
 	dialog = this.dialog(folder.label, scroll, onDismiss = onDismiss)
 	return { updated ->
-		if (updated == null) dialog.dismiss() else if (dialog.isShowing) fill(
-			updated
-		)
+		if (updated == null) dialog.dismiss() else if (dialog.isShowing) fill(updated)
 	}
 }
 
@@ -266,10 +250,7 @@ fun Ui.folderPicker(
 			}
 		})
 	}
-	dialog = this.dialog(
-		"Add \"${app.label}\" to folder",
-		body,
-		textButton("Cancel") { dialog.dismiss() })
+	dialog = this.dialog("Add \"${app.label}\" to folder", body, textButton("Cancel") { dialog.dismiss() })
 }
 
 /** Text input dialog for naming folders (create/rename) and renaming apps. */
@@ -345,9 +326,5 @@ fun Ui.mediaAccessDialog(onAllow: () -> Unit) = confirmDialog(
 private fun Ui.confirmDialog(title: String, message: String, cancel: String, confirm: String, onConfirm: () -> Unit) {
 	lateinit var dialog: Popup
 	val body = text(message, 14f, colors.onSurfaceVariant).apply { pad(24, 0, 24, 0) }
-	dialog = this.dialog(
-		title, body,
-		textButton(cancel) { dialog.dismiss() },
-		textButton(confirm) { dialog.dismiss(); onConfirm() }
-	)
+	dialog = this.dialog(title, body, textButton(cancel) { dialog.dismiss() }, textButton(confirm) { dialog.dismiss(); onConfirm() })
 }

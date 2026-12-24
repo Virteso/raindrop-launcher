@@ -36,8 +36,7 @@ fun importFontFile(context: Context, uri: Uri): String? {
 		cursor?.close()
 	}
 
-	val baseName = (displayName?.takeIf { it.isNotBlank() } ?: "Unknown font").replace('/', '_')
-		.replace('\u0000', '_').take(30)
+	val baseName = (displayName?.takeIf { it.isNotBlank() } ?: "Unknown font").replace('/', '_').replace('\u0000', '_').take(30)
 	val dir = fontsDir(context).apply { mkdirs() }
 	var name = baseName
 	var n = 2

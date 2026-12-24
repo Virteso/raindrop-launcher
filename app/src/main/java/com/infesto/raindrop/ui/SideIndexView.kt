@@ -9,6 +9,8 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import com.infesto.raindrop.R
+import com.infesto.raindrop.data.models.ListAlign
+import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.util.clamp
 
 private const val SCRUBBER_WIDTH = 48
@@ -16,15 +18,30 @@ private const val OPPOSITE_SCRUBBER_WIDTH = 24
 private const val SCRUBBER_EDGE_INSET = 12
 private const val BUBBLE_SIZE = 64
 
+/** Size of the letter under the finger, relative to the others. */
+const val ACTIVE_LETTER_SCALE = 1.45f
+
 /** Horizontal space (dp) lists should leave free at the end so they don't sit under the index. */
 const val SIDE_INDEX_WIDTH = SCRUBBER_WIDTH + SCRUBBER_EDGE_INSET
 
 /**
- * Start padding (px) for the favorites and app list: room for the opposite scrub strip (beyond the
- * rows' own 16dp padding) plus the user's extra [sideInset] (px).
+ * Sets the side paddings of the favorites or app list, aligned to [align]: room for the scrub strips
+ * (the invisible one less the rows' own 16dp padding), plus the user's extra [sideInset] (px) on the
+ * side they're aligned to. Centered lists have equal sides and no extra; neither has the app list
+ * while the favorites are centered, as the inset is set there.
  */
-fun listStartPadding(context: Context, sideInset: Int): Int =
-	context.dp((OPPOSITE_SCRUBBER_WIDTH + SCRUBBER_EDGE_INSET - 16).coerceAtLeast(0)) + sideInset
+fun View.setListPadding(style: ListStyle, align: ListAlign, sideInset: Int, top: Int, bottom: Int) {
+	val index = context.dp(SIDE_INDEX_WIDTH)
+	val opposite = context.dp(OPPOSITE_SCRUBBER_WIDTH + SCRUBBER_EDGE_INSET - 16)
+	val center = align == ListAlign.CENTER
+	var left = if (style.indexLeft || center) index else opposite
+	var right = if (style.indexLeft && !center) opposite else index
+	if (style.homeAlign != ListAlign.CENTER) {
+		if (align == ListAlign.LEFT) left += sideInset
+		if (align == ListAlign.RIGHT) right += sideInset
+	}
+	setPadding(left, top, right, bottom)
+}
 
 /**
  * Full-screen overlay with a vertical letter index on the end edge, an invisible scrub strip on the
@@ -103,10 +120,7 @@ class SideIndexView(context: Context) : View(context) {
 		if (!interactive) return false
 		when (event.actionMasked) {
 			MotionEvent.ACTION_DOWN -> {
-				if (letters.isEmpty() || event.y < topSpace || event.y > height - bottomSpace || !inStrip(
-						event.x
-					) || passesThrough(event.rawX, event.rawY)
-				) {
+				if (letters.isEmpty() || event.y < topSpace || event.y > height - bottomSpace || !inStrip(event.x) || passesThrough(event.rawX, event.rawY)) {
 					return false
 				}
 				parent.requestDisallowInterceptTouchEvent(true)
@@ -143,8 +157,7 @@ class SideIndexView(context: Context) : View(context) {
 		val n = letters.size
 		if (n == 0) return
 		if (lettersVisible || active >= 0) {
-			val scale = look.style.indexScale
-			val small = context.spf(11f) * scale
+			val small = context.spf(look.style.indexSize.toFloat())
 			// Spread evenly: equal gaps around and between the letters
 			val itemHeight = small * 1.2f
 			val available = height - topSpace - bottomSpace
@@ -152,7 +165,7 @@ class SideIndexView(context: Context) : View(context) {
 			val x = indexX
 			letters.forEachIndexed { i, letter ->
 				val isActive = i == active
-				val size = if (isActive) context.spf(16f) * scale else small
+				val size = if (isActive) small * ACTIVE_LETTER_SCALE else small
 				val color = if (isActive) colors.primary else withAlpha(colors.onBackground, 0.7f)
 				val y = topSpace + gap * (i + 1) + itemHeight * (i + 0.5f)
 				if (letter == SETTINGS_MARK) {
@@ -193,12 +206,7 @@ class SideIndexView(context: Context) : View(context) {
 
 	private fun drawGear(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
 		val half = size / 2
-		gear.setBounds(
-			Math.round(cx - half),
-			Math.round(cy - half),
-			Math.round(cx + half),
-			Math.round(cy + half)
-		)
+		gear.setBounds(Math.round(cx - half), Math.round(cy - half), Math.round(cx + half), Math.round(cy + half))
 		gear.setTint(color)
 		gear.draw(canvas)
 	}

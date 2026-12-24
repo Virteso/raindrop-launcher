@@ -106,8 +106,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		}
 
 		override fun areAllItemsEnabled() = false
-		override fun isEnabled(position: Int) =
-			entries[position].let { it.item != null || it.action != null }
+		override fun isEnabled(position: Int) = entries[position].let { it.item != null || it.action != null }
 
 		override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
 			val entry = entries[position]
@@ -128,11 +127,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 			val row = convertView as? ItemRow ?: ItemRow(context)
 			when {
 				entry.item != null -> row.bindItem(entry.item, look)
-				entry.action != null -> row.bindAction(
-					entry.action.label,
-					actionIcon(entry.action.icon),
-					look
-				)
+				entry.action != null -> row.bindAction(entry.action.label, actionIcon(entry.action.icon), look)
 
 				else -> row.bindHeader(entry.text.orEmpty(), look)
 			}
@@ -143,8 +138,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 	}
 
 	private val actionIcons = HashMap<Int, Drawable>()
-	private fun actionIcon(res: Int) =
-		actionIcons.getOrPut(res) { context.getDrawable(res)!!.mutate() }
+	private fun actionIcon(res: Int) = actionIcons.getOrPut(res) { context.getDrawable(res)!!.mutate() }
 
 	init {
 		divider = null
@@ -199,10 +193,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 				onPullPastTop?.invoke()
 			}
 		}
-		return super.overScrollBy(
-			deltaX, deltaY, scrollX, scrollY, scrollRangeX, scrollRangeY,
-			maxOverScrollX, maxOverScrollY, isTouchEvent
-		)
+		return super.overScrollBy(deltaX, deltaY, scrollX, scrollY, scrollRangeX, scrollRangeY, maxOverScrollX, maxOverScrollY, isTouchEvent)
 	}
 
 	override fun hasOverlappingRendering() = false
@@ -219,11 +210,7 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 	}
 
 	/** The A-Z list; does nothing if unchanged. */
-	fun setGroups(
-		groups: List<Pair<Char, List<LauncherItem>>>,
-		actions: List<ListAction>,
-		force: Boolean = false
-	) {
+	fun setGroups(groups: List<Pair<Char, List<LauncherItem>>>, actions: List<ListAction>, force: Boolean = false) {
 		if (!force && groups == this.groups) return
 		this.groups = groups
 		val list = ArrayList<Entry>()

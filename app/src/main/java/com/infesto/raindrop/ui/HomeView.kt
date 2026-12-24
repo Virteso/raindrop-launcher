@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.models.LauncherItem
+import com.infesto.raindrop.data.models.ListAlign
 import com.infesto.raindrop.util.items
 import com.infesto.raindrop.util.toId
 
@@ -22,7 +23,7 @@ import com.infesto.raindrop.util.toId
  * non-null puts [HomeView] in edit mode.
  */
 class HomeEdit(
-	/** Called with the drag distance in px (physical screen directions, not mirrored). */
+	/** Called with the drag distance in px (physical screen directions). */
 	val onMoveBy: (dx: Int, dy: Int) -> Unit,
 	val onAccept: () -> Unit,
 	/** Shown once the block has been moved; returns it to where it was when editing started. */
@@ -38,7 +39,7 @@ data class HomeConfig(
 	val look: Look,
 	/** Where the favorites start (px from the top). */
 	val anchorY: Int,
-	/** Extra distance (px) from the screen side. */
+	/** Extra distance (px) from the screen side the favorites are aligned to. */
 	val sideInset: Int,
 	val showLabels: Boolean,
 	/** The clock widget, in the widget section just above the favorites (it moves with them). */
@@ -112,10 +113,7 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 	private var rowsEditable = false
 
 	init {
-		topBox.addView(
-			widgets,
-			LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
-		)
+		topBox.addView(widgets, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
 		content.addView(topBox, lp())
 		content.addView(favorites, lp())
 		scroll.addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -135,20 +133,18 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		val old = this.config
 		this.config = config
 		val look = config.look
-		layoutDirection = look.style.layoutDirection
-		content.setPaddingRelative(
-			listStartPadding(context, config.sideInset), 0,
-			context.dp(SIDE_INDEX_WIDTH), config.insetBottom + context.dp(16)
-		)
+		val align = look.style.homeAlign
+		layoutDirection = direction(align == ListAlign.RIGHT)
+		content.setListPadding(look.style, align, config.sideInset, 0, config.insetBottom + context.dp(16))
 		topBox.setPadding(0, config.insetTop, 0, 0)
 		// Widgets can take the whole width, past the favorites' column (and this padding)
 		content.clipToPadding = false
 		(topBox.layoutParams as MarginLayoutParams).apply {
-			marginStart = -content.paddingStart
-			marginEnd = -content.paddingEnd
+			leftMargin = -content.paddingLeft
+			rightMargin = -content.paddingRight
 		}
 		// The same on both sides, clear of the letter index
-		widgets.inset = content.paddingEnd
+		widgets.inset = context.dp(SIDE_INDEX_WIDTH)
 		// The favorites start there, or lower if a widget reaches further down
 		widgets.anchor = config.anchorY - config.insetTop
 
@@ -195,13 +191,7 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 	 * [onDone] gets where it ends up (null: its default place); [onRemove] takes it off the home
 	 * screen. False if it isn't shown.
 	 */
-	fun startWidgetEdit(
-		key: String,
-		limits: (View) -> IntArray,
-		maxBottom: Int,
-		onDone: (WidgetPlace?) -> Unit,
-		onRemove: () -> Unit
-	): Boolean {
+	fun startWidgetEdit(key: String, limits: (View) -> IntArray, maxBottom: Int, onDone: (WidgetPlace?) -> Unit, onRemove: () -> Unit): Boolean {
 		val view = when (key) {
 			CLOCK -> clock
 			MEDIA -> media
@@ -236,6 +226,7 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		val ui = Ui(context, look.colors)
 		config.items.forEach { item ->
 			val row = ItemRow(context)
+			row.align = look.style.homeAlign
 			row.bindItem(item, look, config.showLabels)
 			if (rowsEditable) {
 				// The whole row is the drag handle; taps do nothing while editing
@@ -329,7 +320,7 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		}
 	}
 
-	private fun rowHeight() = rowHeight(context, config?.look?.style?.appScale ?: 1f)
+	private fun rowHeight() = config?.let { rowHeight(context, it.look.style) } ?: 0
 
 	fun setEdit(edit: HomeEdit?) {
 		editOverlay.setEdit(edit)
@@ -350,22 +341,18 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 	private fun placeEditBars() {
 		if (editOverlay.edit == null) return
 		val top = (favorites.top - scroll.scrollY).toFloat()
-		val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-		val start = content.paddingStart.toFloat()
-		val end = content.paddingEnd.toFloat()
-		editOverlay.place(
-			top,
-			top + favorites.height,
-			if (rtl) width - start else start,
-			if (rtl) end else width - end,
-			rtl
-		)
+		val align = config?.look?.style?.homeAlign
+		val rtl = align == ListAlign.RIGHT
+		val left = content.paddingLeft.toFloat()
+		val right = (width - content.paddingRight).toFloat()
+		editOverlay.place(top, top + favorites.height, if (rtl) right else left, if (rtl) left else right, rtl, sideways = align != ListAlign.CENTER)
 	}
 }
 
 /**
  * The favorites position editor: a line on the favorites' top edge with the accept/reset buttons
- * and the up/down handle, and a line on their start edge with a sideways handle.
+ * and the up/down handle, and a line with a sideways handle on the edge they're aligned to (none when
+ * centered).
  */
 private class EditOverlay(context: Context) : FrameLayout(context) {
 	var edit: HomeEdit? = null
@@ -385,6 +372,7 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 	private var top = 0f
 	private var bottom = 0f
 	private var sideX = 0f
+	private var sideways = true
 	private var lineFrom = 0f
 	private var lineTo = 0f
 
@@ -398,58 +386,32 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 	}
 
 	// LEFT, not START: place() positions the views with translationX from the left edge, and this
-	// overlay is right-to-left when mirrored. The drag handles are drag-only, with nothing to click.
+	// overlay is right-to-left when the favorites are on the right. The drag handles are drag-only, with nothing to click.
 	@SuppressLint("RtlHardcoded", "ClickableViewAccessibility")
 	private fun buildButtons(colors: Colors) {
 		removeAllViews()
 		bar.removeAllViews()
 		val ui = Ui(context, colors)
 		val gap = context.dp(12)
-		reset = ui.iconButton(
-			R.drawable.ic_refresh,
-			"Reset position",
-			Ui.ButtonStyle.TONAL
-		) { edit?.onReset?.invoke() }
+		reset = ui.iconButton(R.drawable.ic_refresh, "Reset position", Ui.ButtonStyle.TONAL) { edit?.onReset?.invoke() }
 		bar.addView(reset)
 		bar.addView(
-			ui.iconButton(
-				R.drawable.ic_check,
-				"Accept position",
-				Ui.ButtonStyle.FILLED
-			) { edit?.onAccept?.invoke() }
+			ui.iconButton(R.drawable.ic_check, "Accept position", Ui.ButtonStyle.FILLED) { edit?.onAccept?.invoke() }
 				.apply { (layoutParams as LinearLayout.LayoutParams).marginStart = gap })
 		// Grab and drag to move the favorites up/down (the side line has its own handle)
 		bar.addView(
-			ui.iconButton(
-				R.drawable.ic_menu,
-				"Drag to move favorites up or down",
-				Ui.ButtonStyle.FILLED
-			) {}
+			ui.iconButton(R.drawable.ic_menu, "Drag to move favorites up or down", Ui.ButtonStyle.FILLED) {}
 				.apply {
 					(layoutParams as LinearLayout.LayoutParams).marginStart = gap
 					setOnTouchListener(DragListener(vertical = true))
 				})
-		addView(
-			bar,
-			LayoutParams(
-				LayoutParams.WRAP_CONTENT,
-				LayoutParams.WRAP_CONTENT,
-				Gravity.TOP or Gravity.LEFT
-			)
-		)
-		sideHandle = ui.iconButton(
-			R.drawable.ic_menu,
-			"Drag to move favorites sideways",
-			Ui.ButtonStyle.FILLED
-		) {}
+		addView(bar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
+		sideHandle = ui.iconButton(R.drawable.ic_menu, "Drag to move favorites sideways", Ui.ButtonStyle.FILLED) {}
 			.apply {
 				rotation = 90f
 				setOnTouchListener(DragListener(vertical = false))
 			}
-		addView(
-			sideHandle,
-			LayoutParams(context.dp(40), context.dp(40), Gravity.TOP or Gravity.LEFT)
-		)
+		addView(sideHandle, LayoutParams(context.dp(40), context.dp(40), Gravity.TOP or Gravity.LEFT))
 		setEdit(edit)
 	}
 
@@ -481,8 +443,9 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 		}
 	}
 
-	/** Positions the lines and buttons around the favorites: [top]/[bottom] edges, start/end x. */
-	fun place(top: Float, bottom: Float, startX: Float, endX: Float, rtl: Boolean) {
+	/** Positions the lines and buttons around the favorites: [top]/[bottom] edges, start/end x. The side line only if [sideways]. */
+	fun place(top: Float, bottom: Float, startX: Float, endX: Float, rtl: Boolean, sideways: Boolean) {
+		this.sideways = sideways
 		val d = context.dpf(16f)
 		this.top = top
 		this.bottom = bottom
@@ -497,6 +460,7 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 		bar.translationX = if (rtl) barEnd else barEnd - bar.width
 		bar.translationY = top - bar.height / 2f
 		sideHandle?.let {
+			it.visibility = if (sideways) VISIBLE else GONE
 			it.translationX = startX - it.width / 2f
 			it.translationY = (top + d + bottom) / 2 - it.height / 2f
 		}
@@ -513,7 +477,7 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 			paint.color = color
 			canvas.drawRect(left, top - half, right, top + half, paint)
 			// Starts 16dp below the corner where the top line would meet it
-			canvas.drawRect(sideX - half, top + 16 * d, sideX + half, bottom, paint)
+			if (sideways) canvas.drawRect(sideX - half, top + 16 * d, sideX + half, bottom, paint)
 		}
 	}
 }

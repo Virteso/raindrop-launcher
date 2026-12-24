@@ -18,7 +18,6 @@ import com.infesto.raindrop.ui.afterTextChanged
 import com.infesto.raindrop.ui.circleRipple
 import com.infesto.raindrop.ui.dp
 import com.infesto.raindrop.ui.dpf
-import com.infesto.raindrop.ui.layoutDirection
 import com.infesto.raindrop.ui.pad
 import com.infesto.raindrop.ui.roundRect
 import com.infesto.raindrop.ui.setCursorColor
@@ -62,7 +61,6 @@ class SearchPage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 	}
 
 	fun applyLook(look: Look, colors: Colors) {
-		list.layoutDirection = look.style.layoutDirection
 		list.look = look
 		list.setBackgroundColor(colors.listBackground)
 		// Translucent theme surface so the wallpaper shows through; text follows the theme

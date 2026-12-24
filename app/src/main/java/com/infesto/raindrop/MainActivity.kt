@@ -283,9 +283,7 @@ class MainActivity : Activity() {
 
 	/** Shows the view for the state; while scrubbing it follows the letter. Fades unless [instant]. */
 	fun updateViews(instant: Boolean) {
-		val shown =
-			appList.scrubLetter?.let { if (it == FAVORITES_MARK) LauncherState.MAIN else LauncherState.ALL_APPS }
-				?: state
+		val shown = appList.scrubLetter?.let { if (it == FAVORITES_MARK) LauncherState.MAIN else LauncherState.ALL_APPS } ?: state
 		show(search.list, shown == LauncherState.SEARCH, instant)
 		show(appList.list, shown == LauncherState.ALL_APPS, instant)
 		show(home.view, shown == LauncherState.MAIN, instant)
@@ -308,8 +306,7 @@ class MainActivity : Activity() {
 			view.alpha = 0f
 			view.visibility = View.INVISIBLE
 		} else {
-			view.animate().alpha(0f).setDuration(300)
-				.withEndAction { view.visibility = View.INVISIBLE }
+			view.animate().alpha(0f).setDuration(300).withEndAction { view.visibility = View.INVISIBLE }
 		}
 	}
 
@@ -322,11 +319,7 @@ class MainActivity : Activity() {
 	// --- Folders (app and folder menus: ItemMenus.kt) ---
 
 	private fun showFolder(folder: LauncherItem.Folder) {
-		val refresh = ui().folderDialog(
-			folder,
-			look,
-			{ launchApp(this, it) },
-			{ showAppMenu(it) }) { openFolder = null }
+		val refresh = ui().folderDialog(folder, look, { launchApp(this, it) }, { showAppMenu(it) }) { openFolder = null }
 		openFolder = folder.folder.id to refresh
 	}
 
@@ -338,8 +331,7 @@ class MainActivity : Activity() {
 		// Font files have no reliable MIME type across file managers, so allow any file;
 		// importing checks that it really is a font
 		startActivityForResult(
-			Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-				.setType("*/*"), REQUEST_FONT
+			Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQUEST_FONT
 		)
 	}
 
@@ -373,10 +365,7 @@ class MainActivity : Activity() {
 		val wanted = canGoBack()
 		if (wanted && backCallback == null) {
 			val callback = OnBackInvokedCallback { goBack() }
-			onBackInvokedDispatcher.registerOnBackInvokedCallback(
-				OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-				callback
-			)
+			onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
 			backCallback = callback
 		} else if (!wanted && backCallback != null) {
 			onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback as OnBackInvokedCallback)

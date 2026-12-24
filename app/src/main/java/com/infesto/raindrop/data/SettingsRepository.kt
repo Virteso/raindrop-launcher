@@ -10,6 +10,7 @@ import com.infesto.raindrop.data.models.AppFolder
 import com.infesto.raindrop.data.models.DateStyle
 import com.infesto.raindrop.data.models.FontChoice
 import com.infesto.raindrop.data.models.IconShape
+import com.infesto.raindrop.data.models.ListAlign
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.SystemBarIcons
 import com.infesto.raindrop.data.models.ThemeSettings
@@ -61,15 +62,23 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		private const val INDEX_FONT = "index_font"
 		private const val ICON_SHAPE = "icon_shape"
 		private const val ICON_ROUNDNESS = "icon_roundness"
-		private const val MIRRORED = "list_mirrored"
-		private const val APP_SCALE = "app_scale"
-		private const val INDEX_SCALE = "index_scale"
+		private const val ICON_RIGHT = "icon_right"
+		private const val INDEX_LEFT = "index_left"
+		private const val HOME_ALIGN = "home_align"
+		private const val LIST_ALIGN = "list_align"
+
+		/** Replaced by the four above; still their default. */
+		private const val OLD_MIRRORED = "list_mirrored"
+		private const val ICON_SIZE = "icon_size" // dp
+		private const val TEXT_SIZE = "text_size" // sp
+		private const val ROW_SPACING = "row_spacing" // dp
+		private const val INDEX_SIZE = "index_size" // sp
 		private const val CLOCK_FONT = "clock_font"
-		private const val CLOCK_SCALE = "clock_scale"
+		private const val CLOCK_SIZE = "clock_size" // sp
 		private const val SHOW_DATE = "clock_show_date"
 		private const val DATE_FORMAT = "date_format"
 		private const val DATE_FONT = "date_font"
-		private const val DATE_SCALE = "date_scale"
+		private const val DATE_SIZE = "date_size" // sp
 
 		// Theme
 		private const val SYSTEM_BAR_STYLE = "system_bar_style"
@@ -102,24 +111,38 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		val p = prefs
 		val appFont = p.getString(LIST_FONT, null)
 		val clockFont = p.getString(CLOCK_FONT, null)
+		val iconSize = size(ICON_SIZE, "app_scale", ListStyle.DEFAULT_ICON_SIZE)
+		val mirrored = p.getBoolean(OLD_MIRRORED, false)
 		return ListStyle(
 			appFont = FontChoice.fromId(appFont),
 			// Until set separately, the alphabet uses the app font
 			indexFont = FontChoice.fromId(p.getString(INDEX_FONT, appFont)),
-			appScale = p.getFloat(APP_SCALE, 1f),
-			indexScale = p.getFloat(INDEX_SCALE, 1f),
+			iconSize = iconSize,
+			// Until set separately, these follow the icon size (as they always did before)
+			textSize = p.getInt(TEXT_SIZE, iconSize / 2),
+			rowSpacing = p.getInt(ROW_SPACING, iconSize / 2),
+			indexSize = size(INDEX_SIZE, "index_scale", ListStyle.DEFAULT_INDEX_SIZE),
 			iconShape = IconShape.values().firstOrNull { it.name == p.getString(ICON_SHAPE, null) } ?: IconShape.SYSTEM,
 			iconRoundness = p.getFloat(ICON_ROUNDNESS, ListStyle.DEFAULT_ICON_ROUNDNESS),
-			mirrored = p.getBoolean(MIRRORED, false),
+			iconRight = p.getBoolean(ICON_RIGHT, mirrored),
+			indexLeft = p.getBoolean(INDEX_LEFT, mirrored),
+			homeAlign = align(HOME_ALIGN, mirrored),
+			listAlign = align(LIST_ALIGN, mirrored),
 			clockFont = FontChoice.fromId(clockFont),
-			clockScale = p.getFloat(CLOCK_SCALE, 1f),
+			clockSize = size(CLOCK_SIZE, "clock_scale", ListStyle.DEFAULT_CLOCK_SIZE),
 			showDate = p.getBoolean(SHOW_DATE, true),
 			dateFormat = DateStyle.values().firstOrNull { it.name == p.getString(DATE_FORMAT, null) } ?: DateStyle.TEXT,
 			// Until set separately, the date uses the clock font
 			dateFont = FontChoice.fromId(p.getString(DATE_FONT, clockFont)),
-			dateScale = p.getFloat(DATE_SCALE, 1f)
+			dateSize = size(DATE_SIZE, "date_scale", ListStyle.DEFAULT_DATE_SIZE)
 		)
 	}
+
+	private fun align(key: String, mirrored: Boolean) =
+		ListAlign.values().firstOrNull { it.name == prefs.getString(key, null) } ?: if (mirrored) ListAlign.RIGHT else ListAlign.LEFT
+
+	/** Until set, from [oldScaleKey]: sizes were stored as multipliers of the default before. */
+	private fun size(key: String, oldScaleKey: String, default: Int) = prefs.getInt(key, Math.round(default * prefs.getFloat(oldScaleKey, 1f)))
 
 	/** The color is [wallpaperHsl] (if known) until one is chosen (see setTheme). */
 	fun theme(wallpaperHsl: FloatArray?): ThemeSettings {
@@ -132,7 +155,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 			hue = wallpaper?.get(0) ?: p.getFloat(THEME_HUE, defaults.hue),
 			saturation = wallpaper?.get(1) ?: p.getFloat(THEME_SATURATION, defaults.saturation),
 			lightness = wallpaper?.get(2) ?: p.getFloat(THEME_LIGHTNESS, defaults.lightness),
-			listBackground = p.getFloat(LIST_BACKGROUND, defaults.listBackground)
+			listBackgroundOpacity = p.getFloat(LIST_BACKGROUND, defaults.listBackgroundOpacity)
 		)
 	}
 
@@ -174,17 +197,22 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 	fun setListStyle(style: ListStyle) = edit {
 		putString(LIST_FONT, style.appFont.id)
 		putString(INDEX_FONT, style.indexFont.id)
-		putFloat(APP_SCALE, style.appScale)
-		putFloat(INDEX_SCALE, style.indexScale)
+		putInt(ICON_SIZE, style.iconSize)
+		putInt(TEXT_SIZE, style.textSize)
+		putInt(ROW_SPACING, style.rowSpacing)
+		putInt(INDEX_SIZE, style.indexSize)
 		putString(ICON_SHAPE, style.iconShape.name)
 		putFloat(ICON_ROUNDNESS, style.iconRoundness)
-		putBoolean(MIRRORED, style.mirrored)
+		putBoolean(ICON_RIGHT, style.iconRight)
+		putBoolean(INDEX_LEFT, style.indexLeft)
+		putString(HOME_ALIGN, style.homeAlign.name)
+		putString(LIST_ALIGN, style.listAlign.name)
 		putString(CLOCK_FONT, style.clockFont.id)
-		putFloat(CLOCK_SCALE, style.clockScale)
+		putInt(CLOCK_SIZE, style.clockSize)
 		putBoolean(SHOW_DATE, style.showDate)
 		putString(DATE_FORMAT, style.dateFormat.name)
 		putString(DATE_FONT, style.dateFont.id)
-		putFloat(DATE_SCALE, style.dateScale)
+		putInt(DATE_SIZE, style.dateSize)
 	}
 
 	fun setTheme(theme: ThemeSettings, wallpaper: FloatArray?) = edit {
@@ -200,7 +228,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 			putFloat(THEME_SATURATION, theme.saturation)
 			putFloat(THEME_LIGHTNESS, theme.lightness)
 		}
-		putFloat(LIST_BACKGROUND, theme.listBackground)
+		putFloat(LIST_BACKGROUND, theme.listBackgroundOpacity)
 	}
 
 	fun setSavedColors(colors: List<String>) = edit { putList(SAVED_COLORS, colors) }
@@ -208,19 +236,13 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 	/** Switches back to the default font wherever [fileName] is chosen (e.g. it was deleted). */
 	fun clearFontIfChosen(fileName: String) = edit {
 		items(LIST_FONT, INDEX_FONT, CLOCK_FONT, DATE_FONT).forEach { key ->
-			if (prefs.getString(key, null) == FontChoice.File(fileName).id) putString(
-				key,
-				FontChoice.Default.id
-			)
+			if (prefs.getString(key, null) == FontChoice.File(fileName).id) putString(key, FontChoice.Default.id)
 		}
 	}
 
 	/** Sets a custom name for an app, or removes it when [name] is null. */
 	fun setCustomName(packageName: String, name: String?) = edit {
-		if (name == null) remove(APP_NAME_PREFIX + packageName) else putString(
-			APP_NAME_PREFIX + packageName,
-			name
-		)
+		if (name == null) remove(APP_NAME_PREFIX + packageName) else putString(APP_NAME_PREFIX + packageName, name)
 	}
 
 	fun setFavorites(entries: List<String>) = edit { putList(FAVORITES, entries) }
@@ -245,24 +267,17 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 
 	// TextUtils.split, not Kotlin's split: same result here (an empty string gives an empty list)
 	// without pulling in Kotlin's split machinery
-	private fun SharedPreferences.list(key: String): List<String> =
-		TextUtils.split(getString(key, null).orEmpty(), ",").asList()
+	private fun SharedPreferences.list(key: String): List<String> = TextUtils.split(getString(key, null).orEmpty(), ",").asList()
 
 	/** A copy: the set returned by getStringSet must not be modified. */
-	private fun SharedPreferences.set(key: String): Set<String> =
-		getStringSet(key, null)?.let { HashSet(it) } ?: HashSet()
+	private fun SharedPreferences.set(key: String): Set<String> = getStringSet(key, null)?.let { HashSet(it) } ?: HashSet()
 
-	private fun SharedPreferences.Editor.putList(key: String, list: List<String>) =
-		putString(key, TextUtils.join(",", list))
+	private fun SharedPreferences.Editor.putList(key: String, list: List<String>) = putString(key, TextUtils.join(",", list))
 
 	private fun readFolders(): List<AppFolder> =
 		prefs.set(FOLDER_IDS).map {
 			val id = it.toInt()
-			AppFolder(
-				id,
-				prefs.getString(folderNameKey(id), null).orEmpty(),
-				prefs.list(folderAppsKey(id))
-			)
+			AppFolder(id, prefs.getString(folderNameKey(id), null).orEmpty(), prefs.list(folderAppsKey(id)))
 		}
 
 	private fun SharedPreferences.Editor.writeFolders(folders: List<AppFolder>) {

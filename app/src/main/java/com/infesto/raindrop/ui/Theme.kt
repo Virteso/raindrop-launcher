@@ -34,8 +34,7 @@ class Colors(
 	val listBackground: Int
 )
 
-fun withAlpha(color: Int, alpha: Float): Int =
-	(Math.round(alpha * 255) shl 24) or (color and 0xFFFFFF)
+fun withAlpha(color: Int, alpha: Float): Int = (Math.round(alpha * 255) shl 24) or (color and 0xFFFFFF)
 
 /**
  * A dark scheme around the theme's single HSL color, built from lightness steps that roughly follow
@@ -46,7 +45,7 @@ fun colorsFor(settings: ThemeSettings): Colors {
 	val hue = settings.hue
 	val saturation = settings.saturation
 	val lightness = settings.lightness
-	val listBackground = withAlpha(Color.BLACK, settings.listBackground)
+	val listBackground = withAlpha(Color.BLACK, settings.listBackgroundOpacity)
 	fun accent(l: Float) = hsl(hue, saturation, l)
 	fun muted(l: Float) = hsl(hue, saturation * 0.4f, l)
 	fun neutral(l: Float) = hsl(hue, saturation * 0.12f, l)
@@ -92,8 +91,7 @@ fun hsl(hue: Float, saturation: Float, lightness: Float): Int {
 }
 
 /** "#RRGGBB" for an HSL color. */
-fun hslToHex(hue: Float, saturation: Float, lightness: Float): String =
-	"#%06X".format(hsl(hue, saturation, lightness) and 0xFFFFFF)
+fun hslToHex(hue: Float, saturation: Float, lightness: Float): String = "#%06X".format(hsl(hue, saturation, lightness) and 0xFFFFFF)
 
 /** HSL (hue, saturation, lightness) of a "#RRGGBB" / "RRGGBB" string, or null if it isn't one. */
 fun hexToHsl(hex: String): FloatArray? {
@@ -160,9 +158,8 @@ object Fonts {
 	}
 }
 
-/** Mirroring = laying the launcher views out right-to-left: alphabet on the left, icons on the right. */
-val ListStyle.layoutDirection: Int
-	get() = if (mirrored) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+/** Right-to-left layout for views that start from the right side of the screen. */
+fun direction(fromRight: Boolean) = if (fromRight) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
 
 /** Everything the launcher's lists, alphabet and clock are drawn with. */
 class Look(context: Context, val style: ListStyle, val colors: Colors) {

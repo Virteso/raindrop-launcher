@@ -1,6 +1,7 @@
 package com.infesto.raindrop
 
 import android.view.View
+import com.infesto.raindrop.data.models.ListAlign
 import com.infesto.raindrop.ui.CLOCK
 import com.infesto.raindrop.ui.HomeConfig
 import com.infesto.raindrop.ui.HomeEdit
@@ -22,12 +23,11 @@ private const val HOME_ANCHOR_MAX = 75
 /** Maximum extra distance of the favorites and app list from the screen side (percent of the screen width). */
 private const val HOME_SIDE_INSET_MAX = 25
 
-/** Favorites position in px: [anchorY] from the top, [sideInset] from the side. */
+/** Favorites position in px: [anchorY] from the top, [sideInset] from the side they're aligned to. */
 data class HomePosition(val anchorY: Int, val sideInset: Int) {
 	/** Dragged by ([dx], [dy]) px on a [width] x [height] screen, kept within the allowed range. */
-	fun movedBy(dx: Int, dy: Int, mirrored: Boolean, width: Int, height: Int): HomePosition {
-		// The side inset grows away from the start edge, which is the right edge when mirrored
-		val sideDelta = if (mirrored) -dx else dx
+	fun movedBy(dx: Int, dy: Int, fromRight: Boolean, width: Int, height: Int): HomePosition {
+		val sideDelta = if (fromRight) -dx else dx
 		return HomePosition(
 			anchorY = (anchorY + dy).clamp(height * HOME_ANCHOR_MIN / 100, height * HOME_ANCHOR_MAX / 100),
 			sideInset = (sideInset + sideDelta).clamp(0, width * HOME_SIDE_INSET_MAX / 100)
@@ -52,8 +52,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 
 	val isEditing get() = draft != null
 
-	private fun savedPosition() =
-		HomePosition(activity.model.homeAnchorY(activity.screenHeight), activity.model.homeSideInset)
+	private fun savedPosition() = HomePosition(activity.model.homeAnchorY(activity.screenHeight), activity.model.homeSideInset)
 
 	/** Where the favorites are: the draft while editing, else the saved position. */
 	fun position() = draft ?: savedPosition()
@@ -109,10 +108,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 			appWidgets.remove(id)
 		} else {
 			model.setWidgetPlace(key, null)
-			model.setHomeOptions(
-				model.showFavoriteLabels, model.showHomeIndex,
-				model.showHomeClock && key != CLOCK, model.showHomeMedia && key != MEDIA
-			)
+			model.setHomeOptions(model.showFavoriteLabels, model.showHomeIndex, model.showHomeClock && key != CLOCK, model.showHomeMedia && key != MEDIA)
 		}
 		widgetEditChanged()
 	}
@@ -159,7 +155,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 				HomeEdit(
 					onMoveBy = { dx, dy ->
 						draft?.let {
-							setDraft(it.movedBy(dx, dy, activity.look.style.mirrored, activity.screenWidth, activity.screenHeight))
+							setDraft(it.movedBy(dx, dy, activity.look.style.homeAlign == ListAlign.RIGHT, activity.screenWidth, activity.screenHeight))
 						}
 					},
 					onAccept = {

@@ -71,6 +71,5 @@ class SettingsPage(private val activity: MainActivity, private val launcher: Vie
 
 	fun onShown() = screens.lastOrNull()?.onShown()
 
-	private fun hideKeyboard() =
-		activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
+	private fun hideKeyboard() = activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
 }

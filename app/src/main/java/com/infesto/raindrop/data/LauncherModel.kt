@@ -11,6 +11,7 @@ import com.infesto.raindrop.data.models.AppInfo
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.ThemeSettings
+import com.infesto.raindrop.ui.dp
 import com.infesto.raindrop.ui.wallpaperHsl
 import com.infesto.raindrop.util.deleteFontFile
 import com.infesto.raindrop.util.getInstalledApps
@@ -41,8 +42,7 @@ class LauncherModel private constructor(private val context: Context) {
 		@SuppressLint("StaticFieldLeak")
 		private var instance: LauncherModel? = null
 
-		fun get(context: Context): LauncherModel =
-			instance ?: LauncherModel(context.applicationContext).also { instance = it }
+		fun get(context: Context): LauncherModel = instance ?: LauncherModel(context.applicationContext).also { instance = it }
 	}
 
 	private val main = Handler(Looper.getMainLooper())
@@ -72,9 +72,7 @@ class LauncherModel private constructor(private val context: Context) {
 	private var folderItems: List<LauncherItem> = ArrayList()
 
 	/** [letterGroups] with the hidden apps too, for managing them in the app list. */
-	fun letterGroupsWithHidden() = groupByLetter(
-		(allApps.map { LauncherItem.App(it) } + folderItems).sortedByLabel()
-	)
+	fun letterGroupsWithHidden() = groupByLetter((allApps.map { LauncherItem.App(it) } + folderItems).sortedByLabel())
 
 	/** Where favorites start, in px from the top; negative means unset (see [homeAnchorY]). */
 	var homeAnchor = SettingsRepository.DEFAULT_HOME_ANCHOR; private set
@@ -151,8 +149,7 @@ class LauncherModel private constructor(private val context: Context) {
 		allApps = if (names.isEmpty()) installedApps
 		else installedApps.map { app ->
 			names[app.packageName]?.let { app.copy(label = it) } ?: app
-		}
-			.sortedByLabel()
+		}.sortedByLabel()
 		favorites = repository.favorites()
 		hidden = repository.hidden()
 		folders = repository.folders()
@@ -170,8 +167,7 @@ class LauncherModel private constructor(private val context: Context) {
 		val appsByPackage = allApps.associateBy { it.packageName }
 
 		// Folder contents intentionally include hidden apps: hiding is how users keep folder apps out of the A-Z list
-		fun AppFolder.toItem() =
-			LauncherItem.Folder(this, packageNames.mapNotNull { appsByPackage[it] })
+		fun AppFolder.toItem() = LauncherItem.Folder(this, packageNames.mapNotNull { appsByPackage[it] })
 
 		val foldersById = folders.associateBy { it.id }
 		favoriteItems = favorites.mapNotNull { entry ->
@@ -209,8 +205,7 @@ class LauncherModel private constructor(private val context: Context) {
 			main.post {
 				// Merged here rather than on the worker, so it builds on the latest list
 				installedApps = if (packageName == null) loaded
-				else (installedApps.filter { it.packageName != packageName } + loaded)
-					.sortedByLabel()
+				else (installedApps.filter { it.packageName != packageName } + loaded).sortedByLabel()
 				reload()
 			}
 		}
@@ -254,8 +249,7 @@ class LauncherModel private constructor(private val context: Context) {
 
 	/** Removes an app from its folder. The hidden state is left as-is for the user to manage. */
 	fun removeFromFolder(packageName: String) {
-		repository.setFolders(
-			repository.folders().map { it.copy(packageNames = it.packageNames - packageName) })
+		repository.setFolders(repository.folders().map { it.copy(packageNames = it.packageNames - packageName) })
 	}
 
 	fun renameFolder(folderId: Int, name: String) {
@@ -290,12 +284,7 @@ class LauncherModel private constructor(private val context: Context) {
 
 	fun setWidgetPlace(key: String, place: IntArray?) = repository.setWidgetPlace(key, place)
 
-	fun setHomeOptions(
-		showLabels: Boolean,
-		showIndex: Boolean,
-		showClock: Boolean,
-		showMedia: Boolean
-	) = batch {
+	fun setHomeOptions(showLabels: Boolean, showIndex: Boolean, showClock: Boolean, showMedia: Boolean) = batch {
 		repository.setShowFavoriteLabels(showLabels)
 		repository.setShowHomeIndex(showIndex)
 		repository.setShowHomeClock(showClock)
@@ -313,11 +302,10 @@ class LauncherModel private constructor(private val context: Context) {
 	}
 
 	/**
-	 * Icon bitmap size in px: as drawn in the rows (32dp times the app scale), so no memory goes to
+	 * Icon bitmap size in px: as drawn in the rows, so no memory goes to
 	 * pixels that are scaled away. Never under 32dp, the size of the fixed icons (folder picker).
 	 */
-	private fun iconSize(style: ListStyle) =
-		Math.round(32 * maxOf(style.appScale, 1f) * context.resources.displayMetrics.density)
+	private fun iconSize(style: ListStyle) = context.dp(maxOf(style.iconSize, 32))
 
 	fun saveColor(hex: String) {
 		val colors = repository.savedColors()
@@ -351,8 +339,7 @@ class LauncherModel private constructor(private val context: Context) {
 	}
 
 	/** The app's own (system) name, ignoring any custom name. */
-	fun originalLabel(packageName: String): String? =
-		installedApps.firstOrNull { it.packageName == packageName }?.label
+	fun originalLabel(packageName: String): String? = installedApps.firstOrNull { it.packageName == packageName }?.label
 
 	/** Renames an app. A blank name or the app's own name removes the custom name. */
 	fun renameApp(packageName: String, name: String) {
@@ -363,7 +350,6 @@ class LauncherModel private constructor(private val context: Context) {
 
 	/** Saves [order] as the favorites, keeping any favorite not in it (minus [removed]). */
 	fun saveFavoritesOrder(order: List<String>, removed: String? = null) {
-		repository.setFavorites(
-			order + repository.favorites().filter { it !in order && it != removed })
+		repository.setFavorites(order + repository.favorites().filter { it !in order && it != removed })
 	}
 }

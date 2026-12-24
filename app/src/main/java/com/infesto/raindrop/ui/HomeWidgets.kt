@@ -49,6 +49,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.models.DateStyle
+import com.infesto.raindrop.data.models.ListAlign
 import com.infesto.raindrop.util.clamp
 import com.infesto.raindrop.util.hasMediaAccess
 import com.infesto.raindrop.util.items
@@ -81,8 +82,6 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 
 	init {
 		orientation = VERTICAL
-		// To the layout's start (right when mirrored), not by each text's own direction
-		textAlignment = TEXT_ALIGNMENT_VIEW_START
 		pad(16, 8, 16, 8)
 		addView(time)
 		addView(date)
@@ -95,14 +94,18 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 	fun setLook(look: Look) {
 		this.look = look
 		val style = look.style
-		time.setTextSize(TypedValue.COMPLEX_UNIT_SP, 56 * style.clockScale)
+		// Like the favorites: to the layout's start (the side they're on), or centered
+		val alignment = if (style.homeAlign == ListAlign.CENTER) TEXT_ALIGNMENT_CENTER else TEXT_ALIGNMENT_VIEW_START
+		time.textAlignment = alignment
+		date.textAlignment = alignment
+		time.setTextSize(TypedValue.COMPLEX_UNIT_SP, style.clockSize.toFloat())
 		time.typeface = look.clockFont
 		time.setTextColor(look.colors.onBackground)
-		date.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16 * style.dateScale)
+		date.setTextSize(TypedValue.COMPLEX_UNIT_SP, style.dateSize.toFloat())
 		date.typeface = look.dateFont
 		date.setTextColor(look.colors.onBackground)
-		time.lineHeight = context.spf(64 * style.clockScale).toInt()
-		date.lineHeight = context.spf(24 * style.dateScale).toInt()
+		time.lineHeight = context.spf(style.clockSize * 8 / 7f).toInt()
+		date.lineHeight = context.spf(style.dateSize * 1.5f).toInt()
 		date.visibility = if (style.showDate) VISIBLE else GONE
 		update()
 	}
@@ -149,8 +152,7 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
  */
 private fun openClockApp(context: Context) {
 	val pm = context.packageManager
-	val clockPackage =
-		pm.resolveActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS), 0)?.activityInfo?.packageName
+	val clockPackage = pm.resolveActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS), 0)?.activityInfo?.packageName
 	val intent = clockPackage?.let { pm.getLaunchIntentForPackage(it) } ?: return
 	try {
 		context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -389,8 +391,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 
 	private fun showMetadata(metadata: MediaMetadata?) {
 		shownMetadata = metadata
-		title.text = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
-			?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).orEmpty()
+		title.text = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).orEmpty()
 		val artistName = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
 			?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
 			?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
@@ -401,8 +402,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 		seekRow.visibility = if (duration > 0) VISIBLE else GONE
 		seekBar.max = duration.toInt()
 		total.text = DateUtils.formatElapsedTime(maxOf(0, duration))
-		val bitmap = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-			?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+		val bitmap = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
 		art = bitmap
 		// Hardware bitmaps can't be read
 		artHsl = if (bitmap == null || bitmap.config == Bitmap.Config.HARDWARE) null
@@ -1001,14 +1001,7 @@ class WidgetEditor(context: Context) : FrameLayout(context) {
 	 * Starts editing [view], one of [pager]'s widgets; [onDone] gets where it ends up (null: its
 	 * default place), [onRemove] is for the remove button.
 	 */
-	fun start(
-		view: View,
-		pager: WidgetPager,
-		limits: IntArray,
-		maxBottom: Int,
-		onDone: (WidgetPlace?) -> Unit,
-		onRemove: () -> Unit
-	) {
+	fun start(view: View, pager: WidgetPager, limits: IntArray, maxBottom: Int, onDone: (WidgetPlace?) -> Unit, onRemove: () -> Unit) {
 		finish()
 		target = view
 		this.pager = pager

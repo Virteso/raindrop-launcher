@@ -44,12 +44,10 @@ fun Context.dp(value: Int): Int = TypedValue.complexToDimensionPixelSize(
 )
 
 /** [View.setPadding] in dp. (size) One call instead of up to four conversions at every use. */
-fun View.pad(left: Int, top: Int, right: Int, bottom: Int) =
-	setPadding(context.dp(left), context.dp(top), context.dp(right), context.dp(bottom))
+fun View.pad(left: Int, top: Int, right: Int, bottom: Int) = setPadding(context.dp(left), context.dp(top), context.dp(right), context.dp(bottom))
 
 fun Context.dpf(value: Float): Float = value * resources.displayMetrics.density
-fun Context.spf(value: Float): Float =
-	TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
+fun Context.spf(value: Float): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
 
 fun roundRect(color: Int, radius: Float, strokeColor: Int = 0, strokeWidth: Int = 0) =
 	GradientDrawable().apply {
@@ -66,22 +64,15 @@ fun oval(color: Int, strokeColor: Int = 0, strokeWidth: Int = 0) = GradientDrawa
 
 /** Touch feedback over [content], bounded by it (or by the view when there's no content). */
 fun ripple(content: Drawable? = null): Drawable =
-	RippleDrawable(
-		ColorStateList.valueOf(0x33FFFFFF),
-		content,
-		if (content == null) ColorDrawable(Color.WHITE) else null
-	)
+	RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), content, if (content == null) ColorDrawable(Color.WHITE) else null)
 
 /** Unbounded circular feedback, for icon buttons without a background. */
 fun circleRipple(): Drawable = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null)
 
 /** [on] when checked, [off] otherwise. */
-fun checkedTint(on: Int, off: Int) = ColorStateList(
-	arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(on, off)
-)
+fun checkedTint(on: Int, off: Int) = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(on, off))
 
-fun lp(width: Int = MATCH_PARENT, height: Int = WRAP_CONTENT) =
-	LinearLayout.LayoutParams(width, height)
+fun lp(width: Int = MATCH_PARENT, height: Int = WRAP_CONTENT) = LinearLayout.LayoutParams(width, height)
 
 /** Fills the remaining width of a horizontal layout. */
 fun View.weighted(): View = apply { layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f) }
@@ -94,8 +85,7 @@ fun View.clickable(onClick: () -> Unit): View = apply {
 /** Clips the view (and its content) to a rounded rectangle. */
 fun View.clipToRoundRect(radius: Float) {
 	outlineProvider = object : ViewOutlineProvider() {
-		override fun getOutline(view: View, outline: Outline) =
-			outline.setRoundRect(0, 0, view.width, view.height, radius)
+		override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
 	}
 	clipToOutline = true
 }
@@ -167,23 +157,16 @@ class Ui(val context: Context, val colors: Colors) {
 		children.forEach { addView(it) }
 	}
 
-	fun space(widthDp: Int = 0, heightDp: Int = 0) =
-		View(context).apply { layoutParams = lp(dp(widthDp), dp(heightDp)) }
+	fun space(widthDp: Int = 0, heightDp: Int = 0) = View(context).apply { layoutParams = lp(dp(widthDp), dp(heightDp)) }
 
 	/** Icon, label, click: settings and popup menu entries. */
-	fun menuItem(
-		label: String,
-		icon: View,
-		verticalPaddingDp: Int = 16,
-		onClick: () -> Unit
-	): View =
+	fun menuItem(label: String, icon: View, verticalPaddingDp: Int = 16, onClick: () -> Unit): View =
 		horizontal(icon, space(16), text(label)).apply {
 			pad(24, verticalPaddingDp, 24, verticalPaddingDp)
 			clickable(onClick)
 		}
 
-	fun menuItem(label: String, iconRes: Int, verticalPaddingDp: Int = 16, onClick: () -> Unit) =
-		menuItem(label, icon(iconRes), verticalPaddingDp, onClick)
+	fun menuItem(label: String, iconRes: Int, verticalPaddingDp: Int = 16, onClick: () -> Unit) = menuItem(label, icon(iconRes), verticalPaddingDp, onClick)
 
 	fun sectionTitle(value: String) = text(value, 16f, colors.primary, Fonts.medium).apply {
 		pad(16, 16, 16, 16)
@@ -222,13 +205,7 @@ class Ui(val context: Context, val colors: Colors) {
 		isFocusable = false
 	}
 
-	fun choiceRow(
-		label: String,
-		selected: Boolean,
-		typeface: Typeface? = null,
-		trailing: View? = null,
-		onClick: () -> Unit
-	): View = horizontal(
+	fun choiceRow(label: String, selected: Boolean, typeface: Typeface? = null, trailing: View? = null, onClick: () -> Unit): View = horizontal(
 		radio(selected),
 		space(8),
 		text(label, typeface = typeface, singleLine = true).weighted()
@@ -243,14 +220,7 @@ class Ui(val context: Context, val colors: Colors) {
 	 * A slider from [min] to [maxValue]. With [steps] > 0 it snaps to that many values between the ends.
 	 * [onChange] follows the drag; [onDone] is called when it's let go.
 	 */
-	fun seekBar(
-		value: Float,
-		min: Float,
-		maxValue: Float,
-		steps: Int,
-		onChange: (Float) -> Unit,
-		onDone: () -> Unit
-	) = SeekBar(context).apply {
+	fun seekBar(value: Float, min: Float, maxValue: Float, steps: Int, onChange: (Float) -> Unit, onDone: () -> Unit) = SeekBar(context).apply {
 		max = if (steps > 0) steps + 1 else 1000
 		val span = maxValue - min
 		progress = Math.round((value - min) / span * max)
@@ -267,23 +237,19 @@ class Ui(val context: Context, val colors: Colors) {
 		})
 	}
 
-	/** Label, value as a percentage (or [offText] at 0) and a slider. */
-	fun percentSlider(
+	/** Label, value as text (see [format]) and a slider. */
+	fun slider(
 		label: String,
 		value: Float,
 		min: Float,
 		max: Float,
 		steps: Int,
-		offText: String? = null,
+		format: (Float) -> String = { "${Math.round(it * 100)}%" },
 		onChange: (Float) -> Unit,
 		onDone: () -> Unit
 	): View {
-		fun format(v: Float) =
-			Math.round(v * 100).let { if (it == 0 && offText != null) offText else "$it%" }
-
 		val valueText = text(format(value), 14f, colors.onSurfaceVariant)
-		val bar =
-			seekBar(value, min, max, steps, { valueText.text = format(it); onChange(it) }, onDone)
+		val bar = seekBar(value, min, max, steps, { valueText.text = format(it); onChange(it) }, onDone)
 		return vertical(text(label), valueText, bar).apply {
 			pad(24, 8, 24, 8)
 		}
@@ -292,12 +258,7 @@ class Ui(val context: Context, val colors: Colors) {
 	enum class ButtonStyle { FILLED, TONAL, PLAIN }
 
 	/** Round icon button: 40dp filled/tonal, or a 48dp plain one. */
-	fun iconButton(
-		res: Int,
-		description: String,
-		style: ButtonStyle = ButtonStyle.PLAIN,
-		onClick: () -> Unit
-	) =
+	fun iconButton(res: Int, description: String, style: ButtonStyle = ButtonStyle.PLAIN, onClick: () -> Unit) =
 		ImageView(context).apply {
 			setImageResource(res)
 			contentDescription = description
@@ -339,12 +300,7 @@ class Ui(val context: Context, val colors: Colors) {
 	}
 
 	/** Centered dialog with an optional title and buttons at the end. */
-	fun dialog(
-		title: String?,
-		body: View?,
-		vararg buttons: View,
-		onDismiss: () -> Unit = {}
-	): Popup {
+	fun dialog(title: String?, body: View?, vararg buttons: View, onDismiss: () -> Unit = {}): Popup {
 		val root = vertical().apply { pad(0, 24, 0, 16) }
 		if (title != null) {
 			root.addView(text(title, 22f, colors.onBackground, singleLine = true).apply {
@@ -358,24 +314,14 @@ class Ui(val context: Context, val colors: Colors) {
 				pad(16, 16, 16, 0)
 			})
 		}
-		return showPopup(
-			root,
-			roundRect(colors.surfaceContainerHigh, dpf(28f)),
-			bottom = false,
-			onDismiss
-		)
+		return showPopup(root, roundRect(colors.surfaceContainerHigh, dpf(28f)), bottom = false, onDismiss)
 	}
 
 	/**
 	 * Adds [content] over everything in the activity: a dimming scrim (tap to dismiss) under a frame
 	 * padded clear of the system bars and keyboard, holding the content at the bottom or centered.
 	 */
-	private fun showPopup(
-		content: View,
-		background: Drawable,
-		bottom: Boolean,
-		onDismiss: () -> Unit = {}
-	): Popup {
+	private fun showPopup(content: View, background: Drawable, bottom: Boolean, onDismiss: () -> Unit = {}): Popup {
 		val holder = FrameLayout(context)
 		val scrim = object : View(context) {
 			override fun hasOverlappingRendering() = false
@@ -408,8 +354,7 @@ class Ui(val context: Context, val colors: Colors) {
 		val popup = Popup(holder, scrim, content, bottom, onDismiss)
 		scrim.setOnClickListener { popup.dismiss() }
 		// Hides the search keyboard, as a dialog window taking the focus did
-		context.getSystemService(InputMethodManager::class.java)
-			.hideSoftInputFromWindow(content.windowToken, 0)
+		context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(content.windowToken, 0)
 		(context as Activity).findViewById<ViewGroup>(android.R.id.content).addView(holder)
 		holder.requestApplyInsets()
 

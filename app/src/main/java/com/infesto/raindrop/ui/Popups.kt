@@ -53,32 +53,18 @@ class Popup(
 		onDismiss()
 	}
 
-	private companion object {
-		const val EXIT_MS = 150L
-	}
+	private companion object { const val EXIT_MS = 150L }
 }
 
 /** Open popups, so back closes the top one, and they can all be closed (e.g. on the home button). */
 object Popups {
 	private val open = ArrayList<Popup>()
-
 	/** Called when a popup opens or closes. */
 	var onChange: () -> Unit = {}
-
 	val isOpen get() = open.isNotEmpty()
-
-	fun opened(popup: Popup) {
-		open += popup
-		onChange()
-	}
-
-	fun closed(popup: Popup) {
-		open -= popup
-		onChange()
-	}
-
+	fun opened(popup: Popup) { open += popup; onChange() }
+	fun closed(popup: Popup) { open -= popup; onChange() }
 	fun dismissTop() = open.lastOrNull()?.dismiss()
-
 	fun dismissAll() = ArrayList(open).forEach { it.dismiss() }
 }
 

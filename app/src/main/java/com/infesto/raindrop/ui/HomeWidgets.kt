@@ -250,7 +250,6 @@ class MediaView(context: Context) : LinearLayout(context) {
 		view.scaleType = ImageView.ScaleType.CENTER
 		view.background = circleRipple()
 		view.setOnClickListener { watcher.controller?.let(action) }
-		// A long press edits the whole card, as anywhere else on it
 		view.setOnLongClickListener { performLongClick() }
 		buttonRow.addView(view, LayoutParams(0, context.dp(48), 1f))
 		return view
@@ -260,10 +259,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 	private fun initSeeking() {
 		// Before the pager or the home screen's scrolling can take the drag
 		seekBar.setOnTouchListener { _, event ->
-			if (event.actionMasked == MotionEvent.ACTION_DOWN && seekBar.isEnabled) {
-				seekRow.requestDisallowInterceptTouchEvent(true)
-			}
-			false
+			if (event.actionMasked == MotionEvent.ACTION_DOWN && seekBar.isEnabled) { seekRow.requestDisallowInterceptTouchEvent(true) }; false
 		}
 		seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
 			override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {

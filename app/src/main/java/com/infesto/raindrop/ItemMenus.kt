@@ -8,6 +8,7 @@ import com.infesto.raindrop.ui.actionSheet
 import com.infesto.raindrop.ui.favoriteAction
 import com.infesto.raindrop.ui.folderPicker
 import com.infesto.raindrop.ui.nameDialog
+import com.infesto.raindrop.util.appShortcuts
 import com.infesto.raindrop.util.items
 import com.infesto.raindrop.util.openAppSettings
 import com.infesto.raindrop.util.uninstallApp
@@ -58,7 +59,7 @@ fun MainActivity.showAppMenu(app: AppInfo) {
 			hide,
 			favoriteAction(pkg in model.favorites) { model.toggleFavorite(pkg) },
 			SheetAction(R.drawable.ic_info, "App info") { openAppSettings(this, pkg) }
-		)
+		), appShortcuts(this, pkg)
 	) { settings.open(SettingsScreen(this)) }
 }
 

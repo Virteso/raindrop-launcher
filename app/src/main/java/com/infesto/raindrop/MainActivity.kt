@@ -112,6 +112,7 @@ class MainActivity : Activity() {
 		model = LauncherModel.get(this)
 		updateLook()
 		buildViews()
+		home.appWidgets.restoreState(savedInstanceState)
 		setContentView(root)
 		model.addListener(modelListener)
 		Popups.onChange = { updateBack() }
@@ -147,6 +148,11 @@ class MainActivity : Activity() {
 		super.onStop()
 		home.stopResizing()
 		home.appWidgets.stopListening()
+	}
+
+	override fun onSaveInstanceState(outState: Bundle) {
+		super.onSaveInstanceState(outState)
+		home.appWidgets.saveState(outState)
 	}
 
 	override fun onResume() {

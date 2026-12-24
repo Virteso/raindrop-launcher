@@ -215,14 +215,6 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		}
 	}
 
-	/** Removes the custom names of apps not in [packageNames] (i.e. uninstalled ones). */
-	fun retainCustomNames(packageNames: Set<String>) {
-		val stale = prefs.all.keys.filter {
-			it.startsWith(APP_NAME_PREFIX) && it.removePrefix(APP_NAME_PREFIX) !in packageNames
-		}
-		if (stale.isNotEmpty()) edit { stale.forEach { remove(it) } }
-	}
-
 	/** Sets a custom name for an app, or removes it when [name] is null. */
 	fun setCustomName(packageName: String, name: String?) = edit {
 		if (name == null) remove(APP_NAME_PREFIX + packageName) else putString(

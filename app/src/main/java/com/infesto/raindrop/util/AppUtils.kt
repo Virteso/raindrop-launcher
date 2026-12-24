@@ -3,15 +3,19 @@ package com.infesto.raindrop.util
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Process
 import android.provider.Settings
 import com.infesto.raindrop.data.models.AppInfo
+import java.util.Collections
 
 /**
  * Fetches all installed apps that have a launcher activity, sorted by label, with icons [iconSize] px
@@ -121,6 +125,35 @@ fun launchApp(context: Context, app: AppInfo) {
 		context.startActivity(intent)
 	} catch (_: ActivityNotFoundException) {
 		// Uninstalled in the meantime
+	}
+}
+
+/** Up to four of the app's own shortcuts, in its order. Only the default home app gets them. */
+fun appShortcuts(context: Context, packageName: String): List<ShortcutInfo> {
+	val launcherApps = context.getSystemService(LauncherApps::class.java)
+	if (!launcherApps.hasShortcutHostPermission()) return ArrayList()
+	val query = LauncherApps.ShortcutQuery().setPackage(packageName).setQueryFlags(
+		LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
+	)
+	val found = launcherApps.getShortcuts(query, Process.myUserHandle()) ?: return ArrayList()
+	val shortcuts = found.filterTo(ArrayList()) { it.isEnabled }
+	// Those from the manifest first, as in other launchers
+	Collections.sort(shortcuts) { a, b ->
+		if (a.isDeclaredInManifest != b.isDeclaredInManifest) (if (a.isDeclaredInManifest) -1 else 1)
+		else a.rank - b.rank
+	}
+	return if (shortcuts.size > 4) shortcuts.subList(0, 4) else shortcuts
+}
+
+fun shortcutIcon(context: Context, shortcut: ShortcutInfo): Drawable? =
+	context.getSystemService(LauncherApps::class.java)
+		.getShortcutIconDrawable(shortcut, context.resources.displayMetrics.densityDpi)
+
+fun launchShortcut(context: Context, shortcut: ShortcutInfo) {
+	try {
+		context.getSystemService(LauncherApps::class.java).startShortcut(shortcut, null, null)
+	} catch (_: ActivityNotFoundException) {
+		// Removed in the meantime
 	}
 }
 

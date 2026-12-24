@@ -1,5 +1,6 @@
 package com.infesto.raindrop.ui
 
+import android.content.pm.ShortcutInfo
 import android.graphics.Color
 import android.text.InputFilter
 import android.text.InputType
@@ -10,12 +11,15 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.MAX_NAME_LENGTH
 import com.infesto.raindrop.data.models.AppInfo
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.LauncherItem
+import com.infesto.raindrop.util.launchShortcut
+import com.infesto.raindrop.util.shortcutIcon
 
 /*
  * The launcher's menus and dialogs.
@@ -114,10 +118,15 @@ fun favoriteAction(isFavorite: Boolean, run: () -> Unit) = SheetAction(
 )
 
 /**
- * Long-press menu of an app or folder: its name, its [actions] as a row of evenly spread icons, and
- * the launcher settings below. Any choice closes the sheet first.
+ * Long-press menu of an app or folder: its name, its [actions] as a row of evenly spread icons, the
+ * app's own [shortcuts], and the launcher settings below. Any choice closes the sheet first.
  */
-fun Ui.actionSheet(title: String, actions: List<SheetAction>, onLauncherSettings: () -> Unit) {
+fun Ui.actionSheet(
+	title: String,
+	actions: List<SheetAction>,
+	shortcuts: List<ShortcutInfo> = ArrayList(),
+	onLauncherSettings: () -> Unit
+) {
 	lateinit var dialog: Popup
 	val row = horizontal().apply { pad(16, 0, 16, 0) }
 	actions.forEach { action ->
@@ -136,15 +145,20 @@ fun Ui.actionSheet(title: String, actions: List<SheetAction>, onLauncherSettings
 		gravity = Gravity.CENTER_HORIZONTAL
 		pad(24, 4, 24, 4)
 	}
-	dialog = sheet(
-		vertical(
-		titleView, row, divider(),
-		menuItem(
-			"Raindrop Settings",
-			R.drawable.ic_list,
-			12
-		) { dialog.dismiss(); onLauncherSettings() }
-	))
+	val content = vertical(titleView, row, divider())
+	shortcuts.forEach { shortcut ->
+		val icon = ImageView(context).apply {
+			setImageDrawable(shortcutIcon(context, shortcut))
+			layoutParams = lp(dp(24), dp(24))
+		}
+		content.addView(menuItem((shortcut.longLabel ?: shortcut.shortLabel).toString(), icon, 12) {
+			dialog.dismiss()
+			launchShortcut(context, shortcut)
+		})
+	}
+	if (shortcuts.isNotEmpty()) content.addView(divider())
+	content.addView(menuItem("Raindrop Settings", R.drawable.ic_list, 12) { dialog.dismiss(); onLauncherSettings() })
+	dialog = sheet(content)
 }
 
 /** Folder icon with a small [badge] (e.g. plus or cross) in its bottom-right corner. */

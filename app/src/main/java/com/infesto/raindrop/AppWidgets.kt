@@ -8,13 +8,16 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
+import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.ui.MaxHeightScrollView
 import com.infesto.raindrop.ui.Popup
+import com.infesto.raindrop.ui.Popups
 import com.infesto.raindrop.ui.WidgetHostView
 import com.infesto.raindrop.ui.lp
 import com.infesto.raindrop.ui.pad
@@ -34,6 +37,14 @@ class AppWidgets(private val activity: MainActivity) {
 	/** The widget being added while the bind permission or its configure screen is open. */
 	private var pending = AppWidgetManager.INVALID_APPWIDGET_ID
 
+	/** Keeps [pending] if the activity is recreated while the widget's configure screen is open. */
+	fun saveState(state: Bundle) = state.putInt(PENDING, pending)
+
+	/** Before [startListening], which drops widgets that are neither pending nor on the home screen. */
+	fun restoreState(state: Bundle?) {
+		if (state != null) pending = state.getInt(PENDING, pending)
+	}
+
 	fun startListening() {
 		host.startListening()
 		// Drops widgets that never made it to the home screen (e.g. their configure screen crashed):
@@ -52,13 +63,13 @@ class AppWidgets(private val activity: MainActivity) {
 		}
 	}
 
-	/** A sheet with every app's widgets; picking one adds it. */
-	fun pick() {
-		val ui = activity.ui()
+	/**
+	 * A sheet with every app's widgets; picking one adds it. Their names and icons are slow to load, so
+	 * that's done in the background; the sheet isn't opened if the user has moved on by then.
+	 */
+	fun pick() = Thread {
 		val pm = activity.packageManager
 		val density = activity.resources.displayMetrics.densityDpi
-		lateinit var sheet: Popup
-		val list = ui.vertical()
 		// (size) Collections.sort, not sortedBy: see Small.kt
 		val widgets = manager.installedProviders
 			.mapTo(ArrayList()) { info ->
@@ -66,15 +77,28 @@ class AppWidgets(private val activity: MainActivity) {
 				// Android 11 can't tell the widget's app: just the widget's name then
 				val app = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) label
 				else info.activityInfo.applicationInfo.loadLabel(pm).toString()
-				(if (label == app) app else "$app: $label") to info
+				WidgetChoice(if (label == app) app else "$app: $label", info.loadIcon(activity, density), info)
 			}
-		Collections.sort(widgets) { a, b -> a.first.lowercase().compareTo(b.first.lowercase()) }
-		widgets.forEach { (label, info) ->
+		Collections.sort(widgets) { a, b -> a.label.lowercase().compareTo(b.label.lowercase()) }
+		activity.runOnUiThread {
+			if (!activity.isDestroyed && activity.state == LauncherState.MAIN && !activity.settings.isOpen &&
+				!Popups.isOpen && !activity.home.isEditing && !activity.home.isResizing
+			) showChoices(widgets)
+		}
+	}.start()
+
+	private class WidgetChoice(val label: String, val icon: Drawable?, val info: AppWidgetProviderInfo)
+
+	private fun showChoices(widgets: List<WidgetChoice>) {
+		val ui = activity.ui()
+		lateinit var sheet: Popup
+		val list = ui.vertical()
+		widgets.forEach { choice ->
 			val icon = ImageView(activity).apply {
-				setImageDrawable(info.loadIcon(activity, density))
+				setImageDrawable(choice.icon)
 				layoutParams = LinearLayout.LayoutParams(ui.dp(32), ui.dp(32))
 			}
-			list.addView(ui.menuItem(label, icon, 12) { sheet.dismiss(); add(info) })
+			list.addView(ui.menuItem(choice.label, icon, 12) { sheet.dismiss(); add(choice.info) })
 		}
 		if (list.childCount == 0) list.addView(ui.text("No widgets installed").apply {
 			pad(24, 16, 24, 16)
@@ -190,6 +214,7 @@ class AppWidgets(private val activity: MainActivity) {
 
 	private companion object {
 		const val HOST_ID = 1
+		const val PENDING = "pending_widget"
 		const val REQUEST_BIND = 101
 		const val REQUEST_CONFIGURE = 102
 	}

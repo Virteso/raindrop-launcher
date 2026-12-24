@@ -211,18 +211,7 @@ class LauncherModel private constructor(private val context: Context) {
 				installedApps = if (packageName == null) loaded
 				else (installedApps.filter { it.packageName != packageName } + loaded)
 					.sortedByLabel()
-				// Drop uninstalled apps from favorites, hidden apps and folders
-				val installedPackages = installedApps.mapTo(HashSet()) { it.packageName }
-				batch {
-					repository.setFavorites(repository.favorites().filter {
-						it in installedPackages || it.toId() != null
-					})
-					repository.setHidden(repository.hidden() intersect installedPackages)
-					repository.retainCustomNames(installedPackages)
-					repository.setFolders(repository.folders().map { folder ->
-						folder.copy(packageNames = folder.packageNames.filter { it in installedPackages })
-					})
-				}
+				reload()
 			}
 		}
 	}

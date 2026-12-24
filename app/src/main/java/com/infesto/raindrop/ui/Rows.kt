@@ -210,7 +210,6 @@ class ItemRow(context: Context) : View(context) {
 		this.item = item
 		this.showLabel = showLabel
 		drawable = null
-		contentDescription = item.label
 	}
 
 	fun bindHeader(text: String, look: Look) {
@@ -230,6 +229,7 @@ class ItemRow(context: Context) : View(context) {
 		val resize = this.look?.style?.appScale != look.style.appScale || this.header != header
 		this.look = look
 		this.label = label
+		contentDescription = label
 		this.header = header
 		shownLabel = null
 		if (resize) requestLayout()

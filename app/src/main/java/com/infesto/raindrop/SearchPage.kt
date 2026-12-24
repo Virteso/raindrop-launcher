@@ -4,6 +4,7 @@ import android.content.res.ColorStateList
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -34,6 +35,9 @@ class SearchPage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 		pad(52, 0, 52, 0)
 		gravity = Gravity.CENTER_VERTICAL
 		afterTextChanged { update() }
+		imeOptions = EditorInfo.IME_ACTION_GO
+		setOnEditorActionListener { _, _, _ -> activity.model.search(text.toString()).firstOrNull()?.let { callbacks.onApp(it) }
+		true }
 	}
 	private val icon = ImageView(activity).apply { setImageResource(R.drawable.ic_search) }
 	private val clear = ImageView(activity).apply {

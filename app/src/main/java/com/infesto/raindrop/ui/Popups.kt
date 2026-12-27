@@ -161,8 +161,7 @@ fun Ui.folderDialog(
 	fun fill(folder: LauncherItem.Folder) {
 		list.removeAllViews()
 		if (folder.apps.isEmpty()) {
-			list.addView(
-				text("This folder is empty. Long-press an app and choose \"Add to folder\".", 14f, colors.onSurfaceVariant).apply { pad(24, 8, 24, 8) })
+			list.addView(text("This folder is empty. Long-press an app and choose \"Add to folder\".", 14f, colors.onSurfaceVariant).apply { pad(24, 8, 24, 8) })
 		}
 		folder.apps.forEach { app ->
 			list.addView(ItemRow(context).apply {

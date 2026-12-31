@@ -1,7 +1,6 @@
 package com.infesto.raindrop.ui
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -20,7 +19,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowInsets
-import android.view.inputmethod.InputMethodManager
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.CheckBox
@@ -274,7 +272,7 @@ class Ui(val context: Context, val colors: Colors) {
 	}
 
 	/** Centered dialog with an optional title and buttons at the end. */
-	fun dialog(title: String?, body: View?, vararg buttons: View, onDismiss: () -> Unit = {}): Popup {
+	fun dialog(title: String?, body: View?, vararg buttons: View): Popup {
 		val root = vertical().apply { pad(0, 24, 0, 16) }
 		if (title != null) {
 			root.addView(text(title, 22f, colors.onBackground, singleLine = true).apply { pad(24, 0, 24, 16) })
@@ -283,14 +281,14 @@ class Ui(val context: Context, val colors: Colors) {
 		if (buttons.isNotEmpty()) {
 			root.addView(horizontal(*buttons).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; pad(16, 16, 16, 0) })
 		}
-		return showPopup(root, roundRect(colors.surfaceContainerHigh, dpf(28f)), bottom = false, onDismiss)
+		return showPopup(root, roundRect(colors.surfaceContainerHigh, dpf(28f)), bottom = false)
 	}
 
 	/**
 	 * Adds [content] over everything in the activity: a dimming scrim (tap to dismiss) under a frame
 	 * padded clear of the system bars and keyboard, holding the content at the bottom or centered.
 	 */
-	private fun showPopup(content: View, background: Drawable, bottom: Boolean, onDismiss: () -> Unit = {}): Popup {
+	private fun showPopup(content: View, background: Drawable, bottom: Boolean): Popup {
 		val holder = FrameLayout(context)
 		val scrim = object : View(context) {
 			override fun hasOverlappingRendering() = false
@@ -317,35 +315,9 @@ class Ui(val context: Context, val colors: Colors) {
 			insets
 		}
 
-		val popup = Popup(holder, scrim, content, bottom, onDismiss)
+		val popup = Popup(holder, scrim, content, bottom)
 		scrim.setOnClickListener { popup.dismiss() }
-		// Hides the search keyboard, as a dialog window taking the focus did
-		context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(content.windowToken, 0)
-		(context as Activity).findViewById<ViewGroup>(android.R.id.content).addView(holder)
-		holder.requestApplyInsets()
-
-		scrim.animate().alpha(1f).setDuration(ENTER_MS)
-		if (bottom) {
-			// Slides up by its own height, known once laid out (before the first draw). The tag marks
-			// that it started, so later relayouts (e.g. the keyboard) don't restart it.
-			content.addOnLayoutChangeListener { view, _, top, _, bottomEdge, _, _, _, _ ->
-				if (view.tag == null) {
-					view.tag = true
-					view.translationY = (bottomEdge - top).toFloat()
-					view.animate().translationY(0f).setDuration(ENTER_MS)
-				}
-			}
-		} else {
-			content.alpha = 0f
-			content.scaleX = 0.9f
-			content.scaleY = 0.9f
-			content.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTER_MS)
-		}
-		Popups.opened(popup)
+		popup.show()
 		return popup
-	}
-
-	private companion object {
-		const val ENTER_MS = 200L
 	}
 }

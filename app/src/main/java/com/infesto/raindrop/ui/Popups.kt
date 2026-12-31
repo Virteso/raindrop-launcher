@@ -1,5 +1,6 @@
 package com.infesto.raindrop.ui
 
+import android.app.Activity
 import android.content.pm.ShortcutInfo
 import android.graphics.Color
 import android.text.InputFilter
@@ -34,11 +35,45 @@ class Popup(
 	private val holder: View,
 	private val scrim: View,
 	private val content: View,
-	private val bottom: Boolean,
-	private val onDismiss: () -> Unit
+	private val bottom: Boolean
 ) {
-	var isShowing = true
+	var isShowing = false
 		private set
+
+	/** Adds it over everything in the activity. A dismissed dialog can be shown again. */
+	fun show() {
+		if (isShowing) return
+		isShowing = true
+		val context = content.context
+		// Hides the search keyboard, as a dialog window taking the focus did
+		context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(content.windowToken, 0)
+		// Still closing when it's reopened right away
+		scrim.animate().cancel()
+		content.animate().cancel()
+		(holder.parent as? ViewGroup)?.removeView(holder)
+		holder.isEnabled = true
+		(context as Activity).findViewById<ViewGroup>(android.R.id.content).addView(holder)
+		holder.requestApplyInsets()
+
+		scrim.animate().alpha(1f).setDuration(ENTER_MS)
+		if (bottom) {
+			// Slides up by its own height, known once laid out (before the first draw). The tag marks
+			// that it started, so later relayouts (e.g. the keyboard) don't restart it.
+			content.addOnLayoutChangeListener { view, _, top, _, bottomEdge, _, _, _, _ ->
+				if (view.tag == null) {
+					view.tag = true
+					view.translationY = (bottomEdge - top).toFloat()
+					view.animate().translationY(0f).setDuration(ENTER_MS)
+				}
+			}
+		} else {
+			content.alpha = 0f
+			content.scaleX = 0.9f
+			content.scaleY = 0.9f
+			content.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTER_MS)
+		}
+		Popups.opened(this)
+	}
 
 	fun dismiss() {
 		if (!isShowing) return
@@ -50,10 +85,12 @@ class Popup(
 		val out = content.animate().setDuration(EXIT_MS)
 		if (bottom) out.translationY(content.height.toFloat()) else out.alpha(0f)
 		out.withEndAction { (holder.parent as? ViewGroup)?.removeView(holder) }
-		onDismiss()
 	}
 
-	private companion object { const val EXIT_MS = 150L }
+	private companion object {
+		const val ENTER_MS = 200L
+		const val EXIT_MS = 150L
+	}
 }
 
 /** Open popups, so back closes the top one, and they can all be closed (e.g. on the home button). */
@@ -144,17 +181,21 @@ private fun Ui.folderButton(badge: Int, description: String): View {
 	return frame
 }
 
-/**
- * Opened folder: its apps in a popup card. Returns a function that refreshes it with the folder's
- * current contents (null closes it).
- */
+/** An opened folder's [popup], which can be shown again. [refresh] updates its contents while it's open (null closes it). */
+class FolderPopup(private val popup: Popup, private val scroll: View, val refresh: (LauncherItem.Folder?) -> Unit) {
+	fun show() {
+		scroll.scrollY = 0
+		popup.show()
+	}
+}
+
+/** Opens a folder: its apps in a popup card. */
 fun Ui.folderDialog(
 	folder: LauncherItem.Folder,
 	look: Look,
 	onAppClick: (AppInfo) -> Unit,
-	onAppLongClick: (AppInfo) -> Unit,
-	onDismiss: () -> Unit
-): (LauncherItem.Folder?) -> Unit {
+	onAppLongClick: (AppInfo) -> Unit
+): FolderPopup {
 	val list = vertical()
 	val scroll = MaxHeightScrollView(context, dp(420)).apply { addView(list) }
 	lateinit var dialog: Popup
@@ -173,8 +214,8 @@ fun Ui.folderDialog(
 		}
 	}
 	fill(folder)
-	dialog = this.dialog(folder.label, scroll, onDismiss = onDismiss)
-	return { updated -> if (updated == null) dialog.dismiss() else if (dialog.isShowing) fill(updated) }
+	dialog = this.dialog(folder.label, scroll)
+	return FolderPopup(dialog, scroll) { updated -> if (updated == null) dialog.dismiss() else if (dialog.isShowing) fill(updated) }
 }
 
 /**

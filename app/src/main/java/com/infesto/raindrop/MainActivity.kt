@@ -23,6 +23,7 @@ import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.data.models.ThemeSettings
 import com.infesto.raindrop.ui.Colors
 import com.infesto.raindrop.ui.FAVORITES_MARK
+import com.infesto.raindrop.ui.FolderPopup
 import com.infesto.raindrop.ui.ItemCallbacks
 import com.infesto.raindrop.ui.Look
 import com.infesto.raindrop.ui.Popups
@@ -73,8 +74,11 @@ class MainActivity : Activity() {
 	private var backCallback: Any? = null
 	private var fontPicked: ((Uri) -> Unit)? = null
 
-	/** Refreshes the open folder dialog, if any. */
-	private var openFolder: Pair<Int, (LauncherItem.Folder?) -> Unit>? = null
+	/** The popups of the folders opened since the last model change, by folder id. */
+	private val folderPopups = HashMap<Int, FolderPopup>()
+
+	/** The folder opened last (maybe closed again), with its id. */
+	private var openFolder: Pair<Int, FolderPopup>? = null
 
 	private lateinit var root: FrameLayout
 	private lateinit var launcher: FrameLayout
@@ -251,8 +255,9 @@ class MainActivity : Activity() {
 		search.update()
 		layoutViews()
 		updateViews(instant = true)
-		openFolder?.let { (id, refresh) ->
-			refresh(model.alphabeticalItems.firstOrNull { it is LauncherItem.Folder && it.folder.id == id } as? LauncherItem.Folder)
+		folderPopups.clear()
+		openFolder?.let { (id, popup) ->
+			popup.refresh(model.alphabeticalItems.firstOrNull { it is LauncherItem.Folder && it.folder.id == id } as? LauncherItem.Folder)
 		}
 		settings.onModelChanged()
 	}
@@ -312,8 +317,10 @@ class MainActivity : Activity() {
 	// --- Folders (app and folder menus: ItemMenus.kt) ---
 
 	private fun showFolder(folder: LauncherItem.Folder) {
-		val refresh = ui().folderDialog(folder, look, { launchApp(this, it) }, { showAppMenu(it) }) { openFolder = null }
-		openFolder = folder.folder.id to refresh
+		val id = folder.folder.id
+		val popup = folderPopups[id]?.also { it.show() }
+			?: ui().folderDialog(folder, look, { launchApp(this, it) }, { showAppMenu(it) }).also { folderPopups[id] = it }
+		openFolder = id to popup
 	}
 
 	// --- Font picking (for the style settings) ---

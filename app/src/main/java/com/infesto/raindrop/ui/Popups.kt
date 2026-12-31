@@ -126,16 +126,13 @@ fun Ui.homeMenu(
 /** A menu item in a popup, which it closes first (the top one, as it's being tapped). */
 fun Ui.popupItem(label: String, icon: View, action: () -> Unit) = menuItem(label, icon, 12) { Popups.dismissTop(); action() }
 
-/**
- * An icon in an app or folder long-press menu. With a [badge], the icon is a folder with that small
- * icon (e.g. plus or cross) in its corner.
- */
-class SheetAction(val icon: Int, val description: String, val badge: Int = 0, val run: () -> Unit)
+/** An icon in an app or folder long-press menu. */
+class SheetAction(val icon: Int, val description: String, val run: () -> Unit)
 
 /** Filled star when [isFavorite], outlined otherwise. */
 fun favoriteAction(isFavorite: Boolean, run: () -> Unit) = SheetAction(
 	if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border,
-	if (isFavorite) "Remove from favorites" else "Add to favorites", run = run
+	if (isFavorite) "Remove from favorites" else "Add to favorites", run
 )
 
 /**
@@ -145,8 +142,7 @@ fun favoriteAction(isFavorite: Boolean, run: () -> Unit) = SheetAction(
 fun Ui.actionSheet(title: String, actions: List<SheetAction>, shortcuts: List<ShortcutInfo> = ArrayList(), onLauncherSettings: () -> Unit) {
 	val row = horizontal().apply { pad(16, 0, 16, 0) }
 	actions.forEach { action ->
-		val button = if (action.badge == 0) iconButton(action.icon, action.description) {} else folderButton(action.badge, action.description)
-		button.setOnClickListener { Popups.dismissTop(); action.run() }
+		val button = iconButton(action.icon, action.description) { Popups.dismissTop(); action.run() }
 		row.addView(FrameLayout(context).apply {
 			addView(button, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
 		}, LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -160,21 +156,6 @@ fun Ui.actionSheet(title: String, actions: List<SheetAction>, shortcuts: List<Sh
 	if (shortcuts.isNotEmpty()) content.addView(divider())
 	content.addView(popupItem("Raindrop Settings", icon(R.drawable.ic_list), onLauncherSettings))
 	sheet(content)
-}
-
-/** Folder icon with a small [badge] (e.g. plus or cross) in its bottom-right corner. */
-private fun Ui.folderButton(badge: Int, description: String): View {
-	val frame = FrameLayout(context)
-	frame.addView(icon(R.drawable.ic_folder), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-	frame.addView(icon(badge, sizeDp = 14).apply {
-		// Cut-out behind the badge so it reads clearly over the folder outline
-		background = oval(colors.surfaceContainerLow)
-		translationX = dpf(10f)
-		translationY = dpf(10f)
-	}, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
-	frame.contentDescription = description
-	frame.background = circleRipple()
-	return frame
 }
 
 /** An opened folder's [popup], which can be shown again. [refresh] updates its contents while it's open (null closes it). */
@@ -198,7 +179,7 @@ fun Ui.folderDialog(
 	fun fill(folder: LauncherItem.Folder) {
 		list.removeAllViews()
 		if (folder.apps.isEmpty()) {
-			list.addView(text("This folder is empty. Long-press an app and choose \"Add to folder\".", 14f, colors.onSurfaceVariant).apply { pad(24, 8, 24, 8) })
+			list.addView(text("This folder is empty. Long-press an app and tap the folder icon.", 14f, colors.onSurfaceVariant).apply { pad(24, 8, 24, 8) })
 		}
 		folder.apps.forEach { app ->
 			list.addView(ItemRow(context).apply {
@@ -215,37 +196,46 @@ fun Ui.folderDialog(
 }
 
 /**
- * Lets the user pick a folder for [app] (or start creating a new one), and asks whether the app
- * should also be hidden from the A-Z list.
+ * Lets the user choose the folders [app] is in (or start creating a new one), and asks whether the app
+ * should also be hidden from the A-Z list. Both callbacks get the ids of the chosen folders.
  */
 fun Ui.folderPicker(
 	app: AppInfo,
 	folders: List<LauncherItem.Folder>,
 	isAppHidden: Boolean,
 	style: ListStyle,
-	onFolderSelected: (folderId: Int, hideFromList: Boolean) -> Unit,
-	onNewFolder: (hideFromList: Boolean) -> Unit
+	onSave: (folderIds: Set<Int>, hideFromList: Boolean) -> Unit,
+	onNewFolder: (folderIds: Set<Int>, hideFromList: Boolean) -> Unit
 ) {
+	val chosen = HashSet<Int>()
 	var hide = false
-	fun pickerRow(label: String, icon: View, onClick: () -> Unit) =
-		horizontal(icon, space(16), text(label, singleLine = true)).apply { pad(24, 10, 24, 10); clickable { Popups.dismissTop(); onClick() } }
-
 	val list = vertical()
 	folders.forEach { folder ->
-		list.addView(pickerRow(folder.label, FolderIcon(context, folder, style, colors)) { onFolderSelected(folder.folder.id, hide) })
+		val id = folder.folder.id
+		val box = checkBox()
+		if (app.packageName in folder.folder.packageNames) { chosen += id; box.isChecked = true }
+		val label = text(folder.label, singleLine = true).weighted()
+		list.addView(horizontal(FolderIcon(context, folder, style, colors), space(16), label, box).apply {
+			pad(24, 8, 16, 8)
+			clickable { box.toggle(); if (box.isChecked) chosen += id else chosen -= id }
+		})
 	}
-	list.addView(pickerRow("New folder…", FrameLayout(context).apply {
+	val add = FrameLayout(context).apply {
 		addView(icon(R.drawable.ic_add), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
 		layoutParams = lp(dp(32), dp(32))
-	}) { onNewFolder(hide) })
+	}
+	list.addView(horizontal(add, space(16), text("New folder…")).apply {
+		pad(24, 10, 24, 10)
+		clickable { Popups.dismissTop(); onNewFolder(chosen, hide) }
+	})
 	val body = vertical(MaxHeightScrollView(context, dp(320)).apply { addView(list) })
-	// Already-hidden apps stay hidden; only ask when it would change something
+	// Already-hidden apps stay hidden while they're in a folder; only ask when it would change something
 	if (!isAppHidden) {
 		val box = checkBox()
 		body.addView(divider())
 		body.addView(horizontal(box, space(8), text("Hide app from app list")).apply { pad(16, 0, 24, 0); clickable { box.toggle(); hide = box.isChecked } })
 	}
-	dialog("Add \"${app.label}\" to folder", body, textButton("Cancel") {})
+	dialog("Folders of \"${app.label}\"", body, textButton("Cancel") {}, textButton("Save") { onSave(chosen, hide) })
 }
 
 /** Text input dialog for naming folders (create/rename) and renaming apps. */

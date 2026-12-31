@@ -245,17 +245,11 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 	fun setHidden(packageNames: Set<String>) = edit { putStringSet(HIDDEN, packageNames) }
 
 	/** Saves the folders, and hides the app [hide] with them. */
-	fun setFolders(folders: List<AppFolder>, hide: String? = null) = edit {
-		writeFolders(folders)
-		if (hide != null) putStringSet(HIDDEN, hidden() + hide)
-	}
+	fun setFolders(folders: List<AppFolder>, hide: String? = null) = edit { writeFolders(folders, hide) }
 
-	/** Deletes a folder, removes it from favorites and unhides its apps so they return to the main list. */
+	/** Deletes a folder and removes it from favorites. */
 	fun deleteFolder(folderId: Int) = edit {
-		val folders = readFolders()
-		val apps = folders.firstOrNull { it.id == folderId }?.packageNames ?: ArrayList()
-		writeFolders(folders.filterNot { it.id == folderId })
-		putStringSet(HIDDEN, prefs.set(HIDDEN).without(apps))
+		writeFolders(readFolders().filterNot { it.id == folderId }, null)
 		putList(FAVORITES, prefs.list(FAVORITES) - folderId.toString())
 	}
 
@@ -279,7 +273,13 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 			AppFolder(id, prefs.getString(folderNameKey(id), null).orEmpty(), prefs.list(folderAppsKey(id)))
 		}
 
-	private fun SharedPreferences.Editor.writeFolders(folders: List<AppFolder>) {
+	/** Also unhides the apps that were taken out of their last folder, so they return to the main list. */
+	private fun SharedPreferences.Editor.writeFolders(folders: List<AppFolder>, hide: String?) {
+		val removed = HashSet<String>()
+		readFolders().forEach { removed += it.packageNames }
+		folders.forEach { removed -= it.packageNames }
+		val hidden = hidden().without(removed)
+		putStringSet(HIDDEN, if (hide != null) hidden + hide else hidden)
 		val newIds = folders.mapTo(HashSet()) { it.id.toString() }
 		// Drop the keys of deleted folders
 		prefs.set(FOLDER_IDS).without(newIds).forEach { stale ->

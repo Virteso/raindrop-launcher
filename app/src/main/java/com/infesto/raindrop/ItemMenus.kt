@@ -20,7 +20,6 @@ import com.infesto.raindrop.util.uninstallApp
 /** Stateful icons show the current state (filled star = favorite, crossed-out eye = hidden). */
 fun MainActivity.showAppMenu(app: AppInfo) {
 	val pkg = app.packageName
-	val folder = model.folders.firstOrNull { pkg in it.packageNames }
 	val hidden = pkg in model.hidden
 	val ui = ui()
 
@@ -32,19 +31,15 @@ fun MainActivity.showAppMenu(app: AppInfo) {
 			allowBlank = true
 		)
 	}
-	val folderAction = if (folder != null) {
-		SheetAction(0, "Remove from \"${folder.label}\"", R.drawable.ic_clear) { model.removeFromFolder(pkg) }
-	} else {
-		SheetAction(0, "Add to folder", R.drawable.ic_add) {
-			ui.folderPicker(
-				app,
-				model.alphabeticalItems.filterIsInstance<LauncherItem.Folder>(),
-				hidden,
-				look.style,
-				onFolderSelected = { id, hide -> model.addToFolder(id, pkg, hide) },
-				onNewFolder = { hide -> ui.nameDialog("New folder", "", "Create", { model.createFolder(it, pkg, hide) }) }
-			)
-		}
+	val folders = SheetAction(R.drawable.ic_folder, "Folders") {
+		ui.folderPicker(
+			app,
+			model.alphabeticalItems.filterIsInstance<LauncherItem.Folder>(),
+			hidden,
+			look.style,
+			onSave = { ids, hide -> model.setFoldersOf(pkg, ids, hide) },
+			onNewFolder = { ids, hide -> ui.nameDialog("New folder", "", "Create", { model.setFoldersOf(pkg, ids, hide, it) }) }
+		)
 	}
 	val hide = SheetAction(
 		if (hidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility,
@@ -55,7 +50,7 @@ fun MainActivity.showAppMenu(app: AppInfo) {
 		app.label, items(
 			SheetAction(R.drawable.ic_delete, "Uninstall") { uninstallApp(this, pkg) },
 			rename,
-			folderAction,
+			folders,
 			hide,
 			favoriteAction(pkg in model.favorites) { model.toggleFavorite(pkg) },
 			SheetAction(R.drawable.ic_info, "App info") { openAppSettings(this, pkg) }

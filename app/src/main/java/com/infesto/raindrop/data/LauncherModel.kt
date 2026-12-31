@@ -18,6 +18,7 @@ import com.infesto.raindrop.ui.wallpaperHsl
 import com.infesto.raindrop.util.deleteFontFile
 import com.infesto.raindrop.util.getInstalledApps
 import com.infesto.raindrop.util.importFontFile
+import com.infesto.raindrop.util.items
 import com.infesto.raindrop.util.listFontFiles
 import com.infesto.raindrop.util.sortedByLabel
 import java.util.TreeMap
@@ -196,25 +197,20 @@ class LauncherModel private constructor(private val context: Context) {
 
 	fun toggleHidden(packageName: String) = repository.setHidden(if (packageName in hidden) hidden - packageName else hidden + packageName)
 
-	/** Creates a new folder and moves [packageName] into it. */
-	fun createFolder(name: String, packageName: String, hideFromList: Boolean) {
-		var id = 1
-		folders.forEach { id = maxOf(id, it.id + 1) }
-		moveToFolder(folders + AppFolder(id, cleanName(name), ArrayList()), id, packageName, hideFromList)
+	/** Puts an app in the folders with these [ids] and no others, plus in a [newFolder] if one is named. */
+	fun setFoldersOf(packageName: String, ids: Set<Int>, hideFromList: Boolean, newFolder: String? = null) {
+		var changed = folders.map {
+			val isIn = packageName in it.packageNames
+			if (isIn == it.id in ids) it
+			else AppFolder(it.id, it.label, if (isIn) it.packageNames - packageName else it.packageNames + packageName)
+		}
+		if (newFolder != null) {
+			var id = 1
+			folders.forEach { id = maxOf(id, it.id + 1) }
+			changed = changed + AppFolder(id, cleanName(newFolder), items(packageName))
+		}
+		repository.setFolders(changed, if (hideFromList) packageName else null)
 	}
-
-	/** Moves an app into a folder (an app can only be in one folder at a time). */
-	fun addToFolder(folderId: Int, packageName: String, hideFromList: Boolean) = moveToFolder(folders, folderId, packageName, hideFromList)
-
-	/** Removes an app from its folder. The hidden state is left as-is for the user to manage. */
-	fun removeFromFolder(packageName: String) = moveToFolder(folders, 0, packageName, false)
-
-	/** Saves [folders] with [packageName] only in the one with [folderId] (0: in none). */
-	private fun moveToFolder(folders: List<AppFolder>, folderId: Int, packageName: String, hide: Boolean) =
-		repository.setFolders(folders.map {
-			val others = it.packageNames - packageName
-			AppFolder(it.id, it.label, if (it.id == folderId) others + packageName else others)
-		}, if (hide) packageName else null)
 
 	fun renameFolder(folderId: Int, name: String) =
 		repository.setFolders(folders.map { if (it.id == folderId) AppFolder(folderId, cleanName(name), it.packageNames) else it })

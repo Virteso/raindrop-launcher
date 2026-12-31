@@ -18,6 +18,7 @@ import com.infesto.raindrop.ui.afterTextChanged
 import com.infesto.raindrop.ui.circleRipple
 import com.infesto.raindrop.ui.dp
 import com.infesto.raindrop.ui.dpf
+import com.infesto.raindrop.ui.hideKeyboard
 import com.infesto.raindrop.ui.pad
 import com.infesto.raindrop.ui.roundRect
 import com.infesto.raindrop.ui.setCursorColor
@@ -35,7 +36,7 @@ class SearchPage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 		gravity = Gravity.CENTER_VERTICAL
 		afterTextChanged { update() }
 		imeOptions = EditorInfo.IME_ACTION_GO
-		setOnEditorActionListener { _, _, _ -> activity.model.search(text.toString()).firstOrNull()?.let { callbacks.onApp(it) }; true }
+		setOnEditorActionListener { _, _, _ -> activity.model.search(text.toString()).firstOrNull()?.let { callbacks.onItem(LauncherItem.App(it)) }; true }
 	}
 	private val icon = ImageView(activity).apply { setImageResource(R.drawable.ic_search) }
 	private val clear = ImageView(activity).apply {
@@ -48,7 +49,7 @@ class SearchPage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 
 	/** The search field with a search icon and a clear button, shown over the results. */
 	val box = FrameLayout(activity).apply {
-		addView(field, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+		addView(field)
 		addView(icon, FrameLayout.LayoutParams(activity.dp(24), activity.dp(24), Gravity.CENTER_VERTICAL or Gravity.START).apply {
 			marginStart = activity.dp(16)
 		})
@@ -79,7 +80,7 @@ class SearchPage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 
 	fun layout(insetTop: Int, insetBottom: Int) {
 		list.setPadding(0, insetTop + activity.dp(60), 0, insetBottom + activity.dp(16))
-		box.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, activity.dp(56)).apply { setMargins(activity.dp(16), insetTop, activity.dp(16), 0) }
+		box.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, activity.dp(56)).apply { val margin = activity.dp(16); setMargins(margin, insetTop, margin, 0) }
 	}
 
 	fun open() {
@@ -92,16 +93,14 @@ class SearchPage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 
 	fun focus() {
 		field.requestFocus()
-		field.postDelayed({ keyboard().showSoftInput(field, 0) }, 100)
+		field.postDelayed({ activity.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }, 100)
 	}
 
 	fun close() {
-		keyboard().hideSoftInputFromWindow(field.windowToken, 0)
+		field.hideKeyboard()
 		field.clearFocus()
 		box.animate().cancel()
 		box.visibility = View.GONE
 		field.setText("")
 	}
-
-	private fun keyboard() = activity.getSystemService(InputMethodManager::class.java)
 }

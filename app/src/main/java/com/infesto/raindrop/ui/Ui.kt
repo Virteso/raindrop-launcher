@@ -15,13 +15,16 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowInsets
+import android.view.inputmethod.InputMethodManager
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -70,6 +73,14 @@ fun lp(width: Int = MATCH_PARENT, height: Int = WRAP_CONTENT) = LinearLayout.Lay
 
 /** Fills the remaining width of a horizontal layout. */
 fun View.weighted(): View = apply { layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f) }
+
+fun View.hideKeyboard() = context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
+
+/** Turns a button on, or off and dimmed. */
+fun View.enable(on: Boolean) {
+	isEnabled = on
+	alpha = if (on) 1f else 0.38f
+}
 
 fun View.clickable(onClick: () -> Unit): View = apply {
 	background = ripple()
@@ -150,7 +161,7 @@ class Ui(val context: Context, val colors: Colors) {
 	fun menuItem(label: String, icon: View, verticalPaddingDp: Int = 16, onClick: () -> Unit): View =
 		horizontal(icon, space(16), text(label)).apply { pad(24, verticalPaddingDp, 24, verticalPaddingDp); clickable(onClick) }
 
-	fun menuItem(label: String, iconRes: Int, verticalPaddingDp: Int = 16, onClick: () -> Unit) = menuItem(label, icon(iconRes), verticalPaddingDp, onClick)
+	fun menuItem(label: String, iconRes: Int, onClick: () -> Unit) = menuItem(label, icon(iconRes), onClick = onClick)
 
 	fun sectionTitle(value: String) = text(value, 16f, colors.primary, Fonts.medium).apply {
 		pad(16, 16, 16, 16)
@@ -158,7 +169,7 @@ class Ui(val context: Context, val colors: Colors) {
 
 	fun divider() = View(context).apply {
 		setBackgroundColor(withAlpha(colors.outline, 0.35f))
-		layoutParams = lp(MATCH_PARENT, dp(1)).apply { setMargins(0, dp(8), 0, dp(8)) }
+		layoutParams = lp(MATCH_PARENT, dp(1)).apply { val margin = dp(8); setMargins(0, margin, 0, margin) }
 	}
 
 	fun switchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit): View {
@@ -172,14 +183,10 @@ class Ui(val context: Context, val colors: Colors) {
 		return horizontal(text(label).weighted(), switch).apply { pad(24, 12, 24, 12); clickable { switch.toggle() } }
 	}
 
-	fun radio(selected: Boolean) = RadioButton(context).apply {
-		isChecked = selected
-		buttonTintList = checkedTint(colors.primary, colors.onSurfaceVariant)
-		isClickable = false
-		isFocusable = false
-	}
+	fun checkBox() = mark(CheckBox(context), false)
 
-	fun checkBox(checked: Boolean) = CheckBox(context).apply {
+	/** A radio button or check box, set by its row. */
+	private fun mark(view: CompoundButton, checked: Boolean) = view.apply {
 		isChecked = checked
 		buttonTintList = checkedTint(colors.primary, colors.onSurfaceVariant)
 		isClickable = false
@@ -187,7 +194,7 @@ class Ui(val context: Context, val colors: Colors) {
 	}
 
 	fun choiceRow(label: String, selected: Boolean, typeface: Typeface? = null, trailing: View? = null, onClick: () -> Unit): View = horizontal(
-		radio(selected),
+		mark(RadioButton(context), selected),
 		space(8),
 		text(label, typeface = typeface, singleLine = true).weighted()
 	).apply {
@@ -242,26 +249,24 @@ class Ui(val context: Context, val colors: Colors) {
 			setImageResource(res)
 			contentDescription = description
 			scaleType = ImageView.ScaleType.CENTER
-			val (bg, fg) = when (style) {
-				ButtonStyle.FILLED -> colors.primary to colors.onPrimary
-				ButtonStyle.TONAL -> colors.secondaryContainer to colors.onSecondaryContainer
-				ButtonStyle.PLAIN -> 0 to colors.onBackground
-			}
-			imageTintList = ColorStateList.valueOf(fg)
-			background = if (style == ButtonStyle.PLAIN) circleRipple() else ripple(oval(bg))
-			val size = dp(if (style == ButtonStyle.PLAIN) 48 else 40)
+			val plain = style == ButtonStyle.PLAIN
+			val filled = style == ButtonStyle.FILLED
+			imageTintList = ColorStateList.valueOf(if (plain) colors.onBackground else if (filled) colors.onPrimary else colors.onSecondaryContainer)
+			background = if (plain) circleRipple() else ripple(oval(if (filled) colors.primary else colors.secondaryContainer))
+			val size = dp(if (plain) 48 else 40)
 			layoutParams = lp(size, size)
 			setOnClickListener { onClick() }
 		}
 
+	/** A dialog's button, which closes it first. */
 	fun textButton(label: String, onClick: () -> Unit) =
-		text(label, 14f, colors.primary, Fonts.medium).apply { pad(12, 10, 12, 10); background = ripple(); setOnClickListener { onClick() } }
+		text(label, 14f, colors.primary, Fonts.medium).apply { pad(12, 10, 12, 10); clickable { Popups.dismissTop(); onClick() } }
 
 	/** Bottom sheet with a drag handle look; dismissed by tapping outside or back. */
 	fun sheet(content: View): Popup {
 		val handle = View(context).apply {
 			background = roundRect(withAlpha(colors.onSurfaceVariant, 0.4f), dpf(2f))
-			layoutParams = lp(dp(32), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(16), 0, dp(16)) }
+			layoutParams = lp(dp(32), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; val margin = dp(16); setMargins(0, margin, 0, margin) }
 		}
 		val root = vertical(handle, content).apply { pad(0, 0, 0, 32) }
 		val radius = dpf(28f)
@@ -271,13 +276,11 @@ class Ui(val context: Context, val colors: Colors) {
 		}, bottom = true)
 	}
 
-	/** Centered dialog with an optional title and buttons at the end. */
-	fun dialog(title: String?, body: View?, vararg buttons: View): Popup {
+	/** Centered dialog with optional buttons at the end. */
+	fun dialog(title: String, body: View, vararg buttons: View): Popup {
 		val root = vertical().apply { pad(0, 24, 0, 16) }
-		if (title != null) {
-			root.addView(text(title, 22f, colors.onBackground, singleLine = true).apply { pad(24, 0, 24, 16) })
-		}
-		if (body != null) root.addView(body)
+		root.addView(text(title, 22f, singleLine = true).apply { pad(24, 0, 24, 16) })
+		root.addView(body)
 		if (buttons.isNotEmpty()) {
 			root.addView(horizontal(*buttons).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; pad(16, 16, 16, 0) })
 		}
@@ -289,7 +292,10 @@ class Ui(val context: Context, val colors: Colors) {
 	 * padded clear of the system bars and keyboard, holding the content at the bottom or centered.
 	 */
 	private fun showPopup(content: View, background: Drawable, bottom: Boolean): Popup {
-		val holder = FrameLayout(context)
+		// While it closes (clickable, see Popup.dismiss) taps do nothing: its buttons don't fire again
+		val holder = object : FrameLayout(context) {
+			override fun onInterceptTouchEvent(event: MotionEvent) = isClickable
+		}
 		val scrim = object : View(context) {
 			override fun hasOverlappingRendering() = false
 		}.apply { setBackgroundColor(withAlpha(Color.BLACK, 0.5f)); alpha = 0f }

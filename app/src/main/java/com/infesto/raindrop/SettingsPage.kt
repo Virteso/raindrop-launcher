@@ -1,11 +1,11 @@
 package com.infesto.raindrop
 
 import android.view.View
-import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.ui.Popups
 import com.infesto.raindrop.ui.Screen
+import com.infesto.raindrop.ui.hideKeyboard
 import java.util.Collections
 
 /**
@@ -49,7 +49,7 @@ class SettingsPage(private val activity: MainActivity, private val launcher: Vie
 			below.view.visibility = View.VISIBLE
 			below.onShown()
 		}
-		hideKeyboard()
+		view.hideKeyboard()
 		activity.updateBack()
 	}
 
@@ -60,7 +60,7 @@ class SettingsPage(private val activity: MainActivity, private val launcher: Vie
 		left.forEach { it.onLeave() }
 		view.removeAllViews()
 		launcher.visibility = View.VISIBLE
-		hideKeyboard()
+		view.hideKeyboard()
 		activity.updateBack()
 	}
 
@@ -70,6 +70,4 @@ class SettingsPage(private val activity: MainActivity, private val launcher: Vie
 	fun onModelChanged() = screens.lastOrNull()?.onModelChanged()
 
 	fun onShown() = screens.lastOrNull()?.onShown()
-
-	private fun hideKeyboard() = activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
 }

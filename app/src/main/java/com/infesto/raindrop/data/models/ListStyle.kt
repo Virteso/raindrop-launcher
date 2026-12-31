@@ -3,41 +3,23 @@
 
 package com.infesto.raindrop.data.models
 
-/** Fonts built into Android (no bundled font files). */
-enum class ListFont(val label: String) {
-	DEFAULT("Default"),
-	LIGHT("Light"),
-	CONDENSED("Condensed"),
-	SERIF("Serif"),
-	MONOSPACE("Monospace"),
-	CURSIVE("Cursive")
+import com.infesto.raindrop.util.Data
+
+/** Fonts built into Android (no bundled font files), by their system [family]. */
+enum class ListFont(val label: String, val family: String?) {
+	DEFAULT("Default", null),
+	LIGHT("Light", "sans-serif-light"),
+	CONDENSED("Condensed", "sans-serif-condensed"),
+	SERIF("Serif", "serif"),
+	MONOSPACE("Monospace", "monospace"),
+	CURSIVE("Cursive", "cursive")
 }
 
-/** Font for the app list and alphabet: a built-in one or a font file the user added. */
-sealed interface FontChoice {
-	data class BuiltIn(val font: ListFont) : FontChoice
+/** A chosen font is a [ListFont]'s name, or this and the name of a file in the app's fonts' folder. */
+const val FONT_FILE = "file:"
 
-	/** A file in the app's private fonts' folder. */
-	data class File(val fileName: String) : FontChoice
-
-	/** Stored form: the built-in font's name, or "file:<file name>". */
-	val id: String
-		get() = when (this) {
-			is BuiltIn -> font.name
-			is File -> FILE_PREFIX + fileName
-		}
-
-	companion object {
-		private const val FILE_PREFIX = "file:"
-		val Default: FontChoice = BuiltIn(ListFont.DEFAULT)
-
-		fun fromId(id: String?): FontChoice = when {
-			id == null -> Default
-			id.startsWith(FILE_PREFIX) -> File(id.removePrefix(FILE_PREFIX))
-			else -> ListFont.values().firstOrNull { it.name == id }?.let { BuiltIn(it) } ?: Default
-		}
-	}
-}
+/** [ListFont.DEFAULT] as a chosen font. */
+const val DEFAULT_FONT = "DEFAULT"
 
 /**
  * Date format of the home screen clock. [localized] patterns are skeletons that are ordered and
@@ -70,9 +52,9 @@ enum class ListAlign(val label: String) {
 /** User-chosen look of the app list (also favorites and search results) and the alphabet index. */
 data class ListStyle(
 	/** App names. */
-	val appFont: FontChoice = FontChoice.Default,
+	val appFont: String = DEFAULT_FONT,
 	/** The alphabet scroll bar and the letter headers in the app list. */
-	val indexFont: FontChoice = FontChoice.Default,
+	val indexFont: String = DEFAULT_FONT,
 	/** App icons in dp. */
 	val iconSize: Int = DEFAULT_ICON_SIZE,
 	/** App names and letter headers in sp. */
@@ -91,16 +73,16 @@ data class ListStyle(
 	val homeAlign: ListAlign = ListAlign.LEFT,
 	val listAlign: ListAlign = ListAlign.LEFT,
 	/** The home screen clock. */
-	val clockFont: FontChoice = FontChoice.Default,
+	val clockFont: String = DEFAULT_FONT,
 	/** The home screen clock's time in sp. */
 	val clockSize: Int = DEFAULT_CLOCK_SIZE,
 	/** Date under the clock. */
 	val showDate: Boolean = true,
 	val dateFormat: DateStyle = DateStyle.TEXT,
-	val dateFont: FontChoice = FontChoice.Default,
+	val dateFont: String = DEFAULT_FONT,
 	/** In sp. */
 	val dateSize: Int = DEFAULT_DATE_SIZE
-) {
+) : Data() {
 	companion object {
 		const val DEFAULT_ICON_SIZE = 32
 		const val DEFAULT_TEXT_SIZE = 16
@@ -130,7 +112,7 @@ data class ThemeSettings(
 	val lightness: Float = 0.5f,	// 0-1
 	/** Opacity (0 = off) of the black layer behind the app list, search results and settings. */
 	val listBackgroundOpacity: Float = 0.5f
-) {
+) : Data() {
 	companion object {
 		const val LIST_BACKGROUND_MAX = 1.0f
 	}

@@ -34,10 +34,8 @@ fun rowHeight(context: Context, style: ListStyle, header: Boolean = false): Int 
 }
 
 interface ItemCallbacks {
-	fun onApp(app: AppInfo)
-	fun onAppLong(app: AppInfo)
-	fun onFolder(folder: LauncherItem.Folder)
-	fun onFolderLong(folder: LauncherItem.Folder)
+	fun onItem(item: LauncherItem)
+	fun onItemLong(item: LauncherItem)
 }
 
 /** Draws app icons (all unmasked adaptive icons, cut to an [IconShape]) and folder tiles. Main thread only. */
@@ -124,26 +122,20 @@ object IconDraw {
 
 fun folderBackground(colors: Colors) = withAlpha(colors.surfaceVariant, 0.6f)
 
-/** A fixed-size app icon or folder tile, in [style]'s icon shape. */
+/** A 32dp folder tile, in [style]'s icon shape. */
 @SuppressLint("ViewConstructor")
-class IconView(
+class FolderIcon(
 	context: Context,
-	private val sizePx: Int,
-	private val item: LauncherItem,
+	private val folder: LauncherItem.Folder,
 	private val style: ListStyle,
 	colors: Colors
 ) : View(context) {
 	private val folderColor = folderBackground(colors)
+	private val size = context.dp(32)
 
-	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(sizePx, sizePx)
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(size, size)
 
-	override fun onDraw(canvas: Canvas) {
-		val size = sizePx.toFloat()
-		when (item) {
-			is LauncherItem.App -> IconDraw.drawApp(canvas, item.app, 0f, 0f, size, style)
-			is LauncherItem.Folder -> IconDraw.drawFolder(canvas, item.apps, 0f, 0f, size, style, folderColor)
-		}
-	}
+	override fun onDraw(canvas: Canvas) = IconDraw.drawFolder(canvas, folder.apps, 0f, 0f, size.toFloat(), style, folderColor)
 }
 
 /**

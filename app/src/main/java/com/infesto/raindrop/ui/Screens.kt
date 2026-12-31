@@ -20,6 +20,7 @@ import com.infesto.raindrop.data.models.ListAlign
 import com.infesto.raindrop.util.hasMediaAccess
 import com.infesto.raindrop.util.items
 import com.infesto.raindrop.util.openMediaAccessSettings
+import java.io.DataInputStream
 import java.nio.charset.StandardCharsets
 
 /**
@@ -118,19 +119,14 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
 class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 	// Drafts: shown in the preview, saved when the screen is left. The favorites are edited on the home screen itself.
-	private var showLabels = model.showFavoriteLabels
-	private var showIndex = model.showHomeIndex
-	private var showClock = model.showHomeClock
-	private var showMedia = model.showHomeMedia
+	private var options = model.homeOptions.copy()
 	private var align = model.listStyle.homeAlign
 
-	private val changed get() = showLabels != model.showFavoriteLabels || showIndex != model.showHomeIndex ||
-			showClock != model.showHomeClock || showMedia != model.showHomeMedia ||
-			align != model.listStyle.homeAlign
+	private val changed get() = options != model.homeOptions || align != model.listStyle.homeAlign
 
 	override fun onLeave() {
 		if (!changed) return
-		model.setHomeOptions(showLabels, showIndex, showClock, showMedia)
+		model.setHomeOptions(options)
 		if (align != model.listStyle.homeAlign) model.setLook(model.listStyle.copy(homeAlign = align), model.theme)
 	}
 
@@ -143,23 +139,20 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 			homePreview(ui),
 			// Opens the home screen in edit mode: move the favorites, reorder and remove them in place
 			ui.menuItem("Edit home screen", R.drawable.ic_home) { activity.editFavorites() },
-			ui.switchRow("Show favorite app names", showLabels) { showLabels = it; render() },
-			ui.switchRow("Show alphabet on home screen", showIndex) { showIndex = it; render() },
-			ui.switchRow("Show clock", showClock) { showClock = it; render() },
+			ui.switchRow("Show favorite app names", options.labels) { options.labels = it; render() },
+			ui.switchRow("Show alphabet on home screen", options.index) { options.index = it; render() },
+			ui.switchRow("Show clock", options.clock) { options.clock = it; render() },
 			ui.menuItem("Clock style", R.drawable.ic_schedule) { activity.settings.push(ClockScreen(activity)) },
-			ui.switchRow("Show media controls", showMedia) { showMedia = it; if (it && !mediaAccess) openMediaAccessSettings(activity); render() }
+			ui.switchRow("Show media controls", options.media) { options.media = it; if (it && !mediaAccess) openMediaAccessSettings(activity); render() }
 		))
-		if (showMedia && !mediaAccess) {
+		if (options.media && !mediaAccess) {
 			// Android only shares other apps' media sessions with apps that have notification access
 			items += ui.menuItem("Allow notification access (needed for media controls)", R.drawable.ic_notifications) { openMediaAccessSettings(activity) }
 		}
 		items += ui.sectionTitle("Alignment")
 		ListAlign.values().forEach { items += ui.choiceRow(it.label, align == it) { align = it; render() } }
 		val reset = resetButton(ui, changed) {
-			showLabels = model.showFavoriteLabels
-			showIndex = model.showHomeIndex
-			showClock = model.showHomeClock
-			showMedia = model.showHomeMedia
+			options = model.homeOptions.copy()
 			align = model.listStyle.homeAlign
 			render()
 		}
@@ -178,9 +171,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 				look,
 				model.homeAnchorY(screenH),
 				model.homeSideInset,
-				showLabels,
-				showClock,
-				showMedia,
+				options.copy(),
 				ArrayList(),
 				activity.insetTop,
 				activity.insetBottom
@@ -192,7 +183,7 @@ class HomeSettingsScreen(activity: MainActivity) : Screen(activity) {
 			letters = activity.indexLetters()
 			topSpace = model.homeAnchorY(screenH)
 			bottomSpace = activity.insetBottom + dp(16)
-			lettersVisible = showIndex
+			lettersVisible = options.index
 			layoutDirection = direction(look.style.indexLeft)
 		}
 		val frame = ScaledFrame(activity, screenW, screenH).apply {
@@ -264,20 +255,11 @@ class LicensesScreen(activity: MainActivity) : Screen(activity) {
 }
 
 /** The text of a raw resource. */
-@Suppress("ConvertTryFinallyToUseCall") // (size) use {} pulls in Kotlin's exception helpers
 private fun readRaw(context: Context, id: Int): String {
 	val input = context.resources.openRawResource(id)
-	try {
-		// A raw resource's stream knows its whole length
-		val bytes = ByteArray(input.available())
-		var read = 0
-		while (read < bytes.size) {
-			val n = input.read(bytes, read, bytes.size - read)
-			if (n < 0) break
-			read += n
-		}
-		return String(bytes, StandardCharsets.UTF_8)
-	} finally {
-		input.close()
-	}
+	// A raw resource's stream knows its whole length
+	val bytes = ByteArray(input.available())
+	DataInputStream(input).readFully(bytes)
+	input.close()
+	return String(bytes, StandardCharsets.UTF_8)
 }

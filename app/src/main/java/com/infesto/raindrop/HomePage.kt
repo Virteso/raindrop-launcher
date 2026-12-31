@@ -8,11 +8,10 @@ import com.infesto.raindrop.ui.HomeEdit
 import com.infesto.raindrop.ui.HomeSettingsScreen
 import com.infesto.raindrop.ui.HomeView
 import com.infesto.raindrop.ui.ItemCallbacks
-import com.infesto.raindrop.ui.MEDIA
 import com.infesto.raindrop.ui.MediaView
 import com.infesto.raindrop.ui.SettingsScreen
-import com.infesto.raindrop.ui.WidgetPlace
 import com.infesto.raindrop.ui.homeMenu
+import com.infesto.raindrop.util.Data
 import com.infesto.raindrop.util.clamp
 import com.infesto.raindrop.util.toId
 
@@ -24,7 +23,7 @@ private const val HOME_ANCHOR_MAX = 75
 private const val HOME_SIDE_INSET_MAX = 25
 
 /** Favorites position in px: [anchorY] from the top, [sideInset] from the side they're aligned to. */
-data class HomePosition(val anchorY: Int, val sideInset: Int) {
+data class HomePosition(val anchorY: Int, val sideInset: Int) : Data() {
 	/** Dragged by ([dx], [dy]) px on a [width] x [height] screen, kept within the allowed range. */
 	fun movedBy(dx: Int, dy: Int, fromRight: Boolean, width: Int, height: Int): HomePosition {
 		val sideDelta = if (fromRight) -dx else dx
@@ -43,7 +42,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 		this.callbacks = callbacks
 		onBackgroundLongPress = { if (draft == null) showMenu() }
 		onWidgetLongPress = { key -> if (draft == null) startWidgetEdit(key) }
-		widgetPlace = { key -> savedPlace(key) }
+		widgetPlace = { key -> activity.model.widgetPlace(key) }
 		appWidgetFactory = { id -> appWidgets.createView(id) }
 	}
 
@@ -66,9 +65,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 				activity.look,
 				position.anchorY,
 				position.sideInset,
-				model.showFavoriteLabels,
-				model.showHomeClock,
-				model.showHomeMedia,
+				model.homeOptions,
 				model.homeWidgets,
 				insetTop,
 				insetBottom
@@ -89,10 +86,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 		val maxBottom = activity.screenHeight * HOME_ANCHOR_MAX / 100 - activity.insetTop
 		val started = view.startWidgetEdit(key, { limits(key, it) }, maxBottom, { place ->
 			val gone = key.toId()?.let { it !in activity.model.homeWidgets } ?: false
-			if (!gone) {
-				val density = activity.resources.displayMetrics.density
-				activity.model.setWidgetPlace(key, place?.let { p -> IntArray(4) { Math.round(intArrayOf(p.x, p.y, p.width, p.height)[it] / density) } })
-			}
+			if (!gone) activity.model.setWidgetPlace(key, place)
 			widgetEditChanged()
 		}) { removeWidget(key) }
 		if (started) widgetEditChanged()
@@ -106,7 +100,7 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 			appWidgets.remove(id)
 		} else {
 			model.setWidgetPlace(key, null)
-			model.setHomeOptions(model.showFavoriteLabels, model.showHomeIndex, model.showHomeClock && key != CLOCK, model.showHomeMedia && key != MEDIA)
+			model.setHomeOptions(model.homeOptions.copy().apply { if (key == CLOCK) clock = false else media = false })
 		}
 		widgetEditChanged()
 	}
@@ -126,14 +120,6 @@ class HomePage(private val activity: MainActivity, callbacks: ItemCallbacks) {
 		val minWidth = (view as? MediaView)?.minimumContentWidth ?: view.measuredWidth
 		val minHeight = view.measuredHeight
 		return intArrayOf(minWidth, Int.MAX_VALUE, minHeight, maxOf(minHeight, maxHeight), 0, 0)
-	}
-
-	/** Where the user put the widget with [key], in px. */
-	private fun savedPlace(key: String): WidgetPlace? {
-		val place = activity.model.widgetPlace(key) ?: return null
-		val density = activity.resources.displayMetrics.density
-		val px = IntArray(4) { Math.round(place[it] * density) }
-		return WidgetPlace(px[0], px[1], px[2], px[3])
 	}
 
 	/** Ends moving and resizing a widget, dropping the unaccepted change. */

@@ -17,7 +17,8 @@ import android.widget.Toast
 import com.infesto.raindrop.MainActivity
 import com.infesto.raindrop.R
 import com.infesto.raindrop.data.models.DateStyle
-import com.infesto.raindrop.data.models.FontChoice
+import com.infesto.raindrop.data.models.DEFAULT_FONT
+import com.infesto.raindrop.data.models.FONT_FILE
 import com.infesto.raindrop.data.models.IconShape
 import com.infesto.raindrop.data.models.ListFont
 import com.infesto.raindrop.data.models.ListAlign
@@ -108,8 +109,8 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 		gravity = Gravity.CENTER_VERTICAL
 		background = roundRect(Color.TRANSPARENT, dpf(12f), look.colors.outline, dp(1))
 		pad(0, 8, 0, 8)
-		layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
-			.apply { setMargins(dp(16), dp(16), dp(16), dp(16)) }
+		val margin = dp(16)
+		layoutParams = lp().apply { setMargins(margin, margin, margin, margin) }
 	}
 
 	/** Slider for a size in whole [unit]s (dp or sp). */
@@ -117,24 +118,24 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 		ui.slider(label, value.toFloat(), min.toFloat(), max.toFloat(), steps = max - min - 1, format = { "${Math.round(it)} $unit" }, onChange = { onChange(Math.round(it)); updatePreview() }, onDone = { render() })
 
 	/** Built-in fonts, the user's font files (deletable) and an "add font" entry, each drawn in its font. */
-	protected fun fontChoices(items: MutableList<View>, selected: FontChoice, onSelect: (FontChoice) -> Unit) {
-		fun select(choice: FontChoice) {
+	protected fun fontChoices(items: MutableList<View>, selected: String, onSelect: (String) -> Unit) {
+		fun select(choice: String) {
 			onSelect(choice)
 			render()
 		}
 		ListFont.values().forEach { font ->
-			val choice = FontChoice.BuiltIn(font)
+			val choice = font.name
 			items += ui.choiceRow(font.label, selected == choice, Fonts.get(activity, choice)) { select(choice) }
 		}
 		model.fontFiles.forEach { fileName ->
-			val choice = FontChoice.File(fileName)
+			val choice = FONT_FILE + fileName
 			val delete = ui.iconButton(R.drawable.ic_delete, "Delete font") { deleteFont(fileName) }
 			items += ui.choiceRow(fileName.substringBeforeLast('.'), selected == choice, Fonts.get(activity, choice), delete) { select(choice) }
 		}
 		items += ui.menuItem("Add font file (.ttf, .otf)", R.drawable.ic_add) {
 			activity.pickFont { uri ->
 				model.importFont(uri) { name ->
-					if (name != null) select(FontChoice.File(name))
+					if (name != null) select(FONT_FILE + name)
 					else Toast.makeText(activity, "Not a usable font file", Toast.LENGTH_SHORT).show()
 				}
 			}
@@ -143,8 +144,8 @@ abstract class StyleScreen(activity: MainActivity, private val title: String) : 
 
 	/** Deletes a font file; drafts using it switch to the default font (saved settings do so too). */
 	private fun deleteFont(fileName: String) {
-		val deleted = FontChoice.File(fileName)
-		fun FontChoice.orDefault() = if (this == deleted) FontChoice.Default else this
+		val deleted = FONT_FILE + fileName
+		fun String.orDefault() = if (this == deleted) DEFAULT_FONT else this
 		style = style.copy(
 			appFont = style.appFont.orDefault(), indexFont = style.indexFont.orDefault(),
 			clockFont = style.clockFont.orDefault(), dateFont = style.dateFont.orDefault()
@@ -178,26 +179,31 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
 			layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(16) }
 		}
 		val save = ui.iconButton(R.drawable.ic_add, "Save color") { model.saveColor(hex()) }
-		val sliders = ArrayList<Pair<SeekBar, () -> Float>>()
+		val sliders = ArrayList<SeekBar>()
+		fun color() = floatArrayOf(theme.hue, theme.saturation, theme.lightness)
+		fun setColor(hsl: FloatArray) { theme = theme.copy(hue = hsl[0], saturation = hsl[1], lightness = hsl[2]) }
 		var updating = false
 
 		fun refresh(fromField: Boolean) {
 			swatch.background = oval(hsl(theme.hue, theme.saturation, theme.lightness), ui.colors.outline, dp(1))
-			save.isEnabled = hex() !in model.savedColors
-			save.alpha = if (save.isEnabled) 1f else 0.38f
+			save.enable(hex() !in model.savedColors)
 			updating = true
 			if (!fromField) field.setText(hex())
-			sliders.forEach { (bar, value) -> bar.progress = Math.round(value() * bar.max) }
+			val color = color()
+			for (i in 0 until sliders.size) sliders[i].progress = Math.round(color[i] / (if (i == 0) 360 else 1) * sliders[i].max)
 			updating = false
 			updatePreview()
 		}
 
-		fun slider(label: String, format: () -> String, max: Float, get: () -> Float, set: (Float) -> Unit): View {
+		/** For one [part] of the color: hue, saturation or lightness. */
+		fun slider(label: String, part: Int): View {
+			val max = if (part == 0) 360f else 1f
+			fun format() = color()[part].let { if (part == 0) "${Math.round(it)}°" else "${Math.round(it * 100)}%" }
 			val valueText = ui.text(format(), 12f, ui.colors.onSurfaceVariant)
-			val bar = ui.seekBar(get() / max, 0f, 1f, 0, onChange = {
-				if (!updating) { set(it * max); valueText.text = format(); refresh(fromField = false) }
+			val bar = ui.seekBar(color()[part] / max, 0f, 1f, 0, onChange = {
+				if (!updating) { setColor(color().apply { this[part] = it * max }); valueText.text = format(); refresh(fromField = false) }
 			}, onDone = { render() })
-			sliders += bar to { get() / max }
+			sliders += bar
 			return ui.horizontal(
 				ui.text(label, 14f).apply { layoutParams = lp(dp(88), LinearLayout.LayoutParams.WRAP_CONTENT) },
 				bar.weighted(),
@@ -209,14 +215,14 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
 			if (updating) return@afterTextChanged
 			val hsl = hexToHsl(text)
 			field.background = roundRect(Color.TRANSPARENT, dpf(4f), if (hsl == null) ERROR_COLOR else ui.colors.outline, dp(1))
-			if (hsl != null) { theme = theme.copy(hue = hsl[0], saturation = hsl[1], lightness = hsl[2]); refresh(fromField = true) }
+			if (hsl != null) { setColor(hsl); refresh(fromField = true) }
 		}
 
 		val column = ui.vertical(ui.horizontal(swatch, field, save))
 		column.pad(24, 8, 24, 8)
-		column.addView(slider("Hue", { "${Math.round(theme.hue)}°" }, 360f, { theme.hue }) { theme = theme.copy(hue = it) })
-		column.addView(slider("Saturation", { "${Math.round(theme.saturation * 100)}%" }, 1f, { theme.saturation }) { theme = theme.copy(saturation = it) })
-		column.addView(slider("Lightness", { "${Math.round(theme.lightness * 100)}%" }, 1f, { theme.lightness }) { theme = theme.copy(lightness = it) })
+		column.addView(slider("Hue", 0))
+		column.addView(slider("Saturation", 1))
+		column.addView(slider("Lightness", 2))
 
 		// The wallpaper's color first (choosing it makes the theme follow the wallpaper again)
 		val wallpaper = model.wallpaperColor
@@ -235,7 +241,7 @@ class ThemeScreen(activity: MainActivity) : StyleScreen(activity, "Theme") {
 				row.addView(View(activity).apply {
 					background = ripple(oval( hsl(hsl[0], hsl[1], hsl[2]), if (selected) ui.colors.primary else ui.colors.outline, dp(if (selected) 3 else 1)))
 					contentDescription = "Use color $saved"
-					setOnClickListener { theme = theme.copy(hue = hsl[0], saturation = hsl[1], lightness = hsl[2]); render() }
+					setOnClickListener { setColor(hsl); render() }
 					if (saved in model.savedColors) setOnLongClickListener { model.removeSavedColor(saved); true }
 					layoutParams = lp(dp(40), dp(40)).apply { marginEnd = dp(12) }
 				})

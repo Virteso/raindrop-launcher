@@ -1,3 +1,6 @@
+// (size) values(), not entries: entries pulls in Kotlin's EnumEntries list classes
+@file:Suppress("EnumValuesSoftDeprecate")
+
 package com.infesto.raindrop.ui
 
 import android.app.WallpaperManager
@@ -5,11 +8,12 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.View
-import com.infesto.raindrop.data.models.FontChoice
+import com.infesto.raindrop.data.models.FONT_FILE
 import com.infesto.raindrop.data.models.ListFont
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.ThemeSettings
 import com.infesto.raindrop.util.clamp
+import com.infesto.raindrop.util.named
 import com.infesto.raindrop.util.fontsDir
 import java.io.File
 import kotlin.math.abs
@@ -140,20 +144,13 @@ object Fonts {
 	// The object is only created on first use, so no lazy is needed
 	val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
-	/** The typeface for this choice; falls back to the default if a font file is missing or broken. */
-	fun get(context: Context, choice: FontChoice): Typeface = when (choice) {
-		// The system caches these, so the same font always gives the same Typeface
-		is FontChoice.BuiltIn -> when (choice.font) {
-			ListFont.DEFAULT -> Typeface.DEFAULT
-			ListFont.LIGHT -> Typeface.create("sans-serif-light", Typeface.NORMAL)
-			ListFont.CONDENSED -> Typeface.create("sans-serif-condensed", Typeface.NORMAL)
-			ListFont.SERIF -> Typeface.SERIF
-			ListFont.MONOSPACE -> Typeface.MONOSPACE
-			ListFont.CURSIVE -> Typeface.create("cursive", Typeface.NORMAL)
-		}
-
-		is FontChoice.File -> files.getOrPut(choice.fileName) { Typeface.Builder(File(fontsDir(context), choice.fileName)).build() ?: Typeface.DEFAULT }
-	}
+	/**
+	 * The typeface for this choice (see [FONT_FILE]); falls back to the default if a font file is missing
+	 * or broken. The system caches the built-in ones, so the same font always gives the same Typeface.
+	 */
+	fun get(context: Context, choice: String): Typeface =
+		if (choice.startsWith(FONT_FILE)) files.getOrPut(choice) { Typeface.Builder(File(fontsDir(context), choice.substring(FONT_FILE.length))).build() ?: Typeface.DEFAULT }
+		else Typeface.create(ListFont.values().named(choice, ListFont.DEFAULT).family, Typeface.NORMAL)
 }
 
 /** Right-to-left layout for views that start from the right side of the screen. */

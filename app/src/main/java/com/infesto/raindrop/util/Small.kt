@@ -11,6 +11,22 @@ import java.util.Collections
 /** Instead of listOf with several items, which can also give Kotlin's own empty list. */
 fun <T> items(vararg items: T): List<T> = items.asList()
 
+/**
+ * Base of the data classes, which then get no toString and hashCode of their own: they're only
+ * compared, never printed or used as keys.
+ */
+abstract class Data {
+	final override fun toString() = ""
+	final override fun hashCode() = 0
+	abstract override fun equals(other: Any?): Boolean
+}
+
+/** The value called [name], or [default]. */
+fun <T : Enum<T>> Array<T>.named(name: String?, default: T): T {
+	for (value in this) if (value.name == name) return value
+	return default
+}
+
 /** Something shown in the A-Z order. */
 interface Labeled {
 	val label: String

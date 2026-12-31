@@ -6,20 +6,18 @@ import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.app.WallpaperColors
 import android.appwidget.AppWidgetHostView
-import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -51,8 +49,10 @@ import com.infesto.raindrop.R
 import com.infesto.raindrop.data.models.DateStyle
 import com.infesto.raindrop.data.models.ListAlign
 import com.infesto.raindrop.util.clamp
+import com.infesto.raindrop.util.drawnBounds
 import com.infesto.raindrop.util.hasMediaAccess
 import com.infesto.raindrop.util.items
+import com.infesto.raindrop.util.launchApp
 import com.infesto.raindrop.util.mediaListenerComponent
 import java.util.Date
 import java.util.Locale
@@ -82,6 +82,7 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 
 	init {
 		orientation = VERTICAL
+		layoutParams = lp()
 		pad(16, 8, 16, 8)
 		addView(time)
 		addView(date)
@@ -91,20 +92,19 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 	fun setLook(look: Look) {
 		this.look = look
 		val style = look.style
-		// Like the favorites: to the layout's start (the side they're on), or centered
-		val alignment = if (style.homeAlign == ListAlign.CENTER) TEXT_ALIGNMENT_CENTER else TEXT_ALIGNMENT_VIEW_START
-		time.textAlignment = alignment
-		date.textAlignment = alignment
-		time.setTextSize(TypedValue.COMPLEX_UNIT_SP, style.clockSize.toFloat())
-		time.typeface = look.clockFont
-		time.setTextColor(look.colors.onBackground)
-		date.setTextSize(TypedValue.COMPLEX_UNIT_SP, style.dateSize.toFloat())
-		date.typeface = look.dateFont
-		date.setTextColor(look.colors.onBackground)
-		time.lineHeight = context.spf(style.clockSize * 8 / 7f).toInt()
-		date.lineHeight = context.spf(style.dateSize * 1.5f).toInt()
+		style(time, look, look.clockFont, style.clockSize, 8 / 7f)
+		style(date, look, look.dateFont, style.dateSize, 1.5f)
 		date.visibility = if (style.showDate) VISIBLE else GONE
 		update()
+	}
+
+	private fun style(view: TextView, look: Look, font: Typeface, size: Int, spacing: Float) {
+		// Like the favorites: to the layout's start (the side they're on), or centered
+		view.textAlignment = if (look.style.homeAlign == ListAlign.CENTER) TEXT_ALIGNMENT_CENTER else TEXT_ALIGNMENT_VIEW_START
+		view.setTextSize(TypedValue.COMPLEX_UNIT_SP, size.toFloat())
+		view.typeface = font
+		view.setTextColor(look.colors.onBackground)
+		view.lineHeight = context.spf(size * spacing).toInt()
 	}
 
 	private fun update() {
@@ -148,14 +148,7 @@ class ClockView(context: Context, interactive: Boolean) : LinearLayout(context) 
 private fun openClockApp(context: Context) {
 	val pm = context.packageManager
 	val clockPackage = pm.resolveActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS), 0)?.activityInfo?.packageName
-	val intent = clockPackage?.let { pm.getLaunchIntentForPackage(it) } ?: return
-	try {
-		context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-	} catch (_: ActivityNotFoundException) {
-		// Uninstalled in the meantime
-	} catch (_: SecurityException) {
-		// Not allowed to start it
-	}
+	if (clockPackage != null) launchApp(context, clockPackage)
 }
 
 /**
@@ -199,13 +192,14 @@ class MediaView(context: Context) : LinearLayout(context) {
 		clipToRoundRect(context.dpf(16f))
 		foreground = ripple()
 		val d = context.dp(8)
+		val half = context.dp(4)
 		pad(12, 12, 12, 4)
-		layoutParams = lp().apply { setMargins(d, context.dp(4), d, context.dp(4)) }
+		layoutParams = lp().apply { setMargins(d, half, d, half) }
 		// Takes the extra height when it's made taller, so the controls stay at the bottom
 		addView(LinearLayout(context).apply {
 			orientation = VERTICAL
 			textAlignment = TEXT_ALIGNMENT_VIEW_START
-			setPadding(context.dp(4), 0, context.dp(4), d)
+			setPadding(half, 0, half, d)
 			addView(title)
 			addView(artist)
 		}, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f))
@@ -219,7 +213,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 		seekRow.addView(elapsed)
 		seekRow.addView(seekBar.weighted())
 		seekRow.addView(total)
-		addView(seekRow, lp())
+		addView(seekRow)
 		initSeeking()
 
 		buttonRow.layoutDirection = LAYOUT_DIRECTION_LTR
@@ -233,7 +227,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 			it.scaleType = ImageView.ScaleType.FIT_CENTER
 			it.pad(0, 12, 0, 12)
 		}
-		addView(buttonRow, lp())
+		addView(buttonRow)
 		setOnClickListener { watcher.controller?.let(::openPlayer) }
 	}
 
@@ -303,7 +297,7 @@ class MediaView(context: Context) : LinearLayout(context) {
 		} catch (_: PendingIntent.CanceledException) {
 			// Open the app instead
 		}
-		context.packageManager.getLaunchIntentForPackage(controller.packageName)?.let { context.startActivity(it) }
+		launchApp(context, controller.packageName)
 	}
 
 	/** The narrowest it can be with all its buttons showing. */
@@ -400,9 +394,8 @@ class MediaView(context: Context) : LinearLayout(context) {
 	private fun showExtra(view: ImageView, controller: MediaController, action: PlaybackState.CustomAction?) {
 		val icon = if (action == null) null else try {
 			context.packageManager.getResourcesForApplication(controller.packageName).getDrawable(action.icon, null)
-		} catch (_: PackageManager.NameNotFoundException) {
-			null
-		} catch (_: Resources.NotFoundException) {
+		} catch (_: Exception) {
+			// The app or its icon isn't found
 			null
 		}
 		// Keeps its space, so play stays in the middle
@@ -655,7 +648,7 @@ class WidgetPager(context: Context) : FrameLayout(context) {
 		invalidate()
 	}
 	override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-		if (event.actionMasked == MotionEvent.ACTION_DOWN) { velocity?.clear(); if (velocity == null) velocity = VelocityTracker.obtain() }
+		if (event.actionMasked == MotionEvent.ACTION_DOWN) { velocity = velocity ?: VelocityTracker.obtain(); velocity?.clear() }
 		velocity?.addMovement(event)
 		return super.dispatchTouchEvent(event)
 	}
@@ -865,7 +858,9 @@ class WidgetHostView(context: Context) : AppWidgetHostView(context) {
 private const val FIT_WAIT = 700L
 
 /** Where a home widget sits in the widget section and its size, in px (x from the start edge). */
-class WidgetPlace(val x: Int, val y: Int, val width: Int, val height: Int)
+class WidgetPlace(val x: Int, val y: Int, val width: Int, val height: Int) {
+	fun scaled(by: Float) = WidgetPlace(Math.round(x * by), Math.round(y * by), Math.round(width * by), Math.round(height * by))
+}
 
 /**
  * Moving and resizing one widget, over the whole home screen: an outline around it with a handle on
@@ -1114,21 +1109,10 @@ class WidgetEditor(context: Context) : FrameLayout(context) {
 			bitmap.recycle()
 			return false
 		}
-		val pixels = IntArray(w * h)
-		bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+		val bounds = drawnBounds(bitmap, 16)
 		bitmap.recycle()
-		var left = w
-		var top = h
-		var right = -1
-		var bottom = -1
-		for (y in 0 until h) for (x in 0 until w) if (pixels[y * w + x] ushr 24 > 16) {
-			if (x < left) left = x
-			if (x > right) right = x
-			if (y < top) top = y
-			bottom = y
-		}
-		if (right < 0) return false
-		drawn.set(left * 4, top * 4, minOf(view.width, (right + 1) * 4), minOf(view.height, (bottom + 1) * 4))
+		if (bounds == null) return false
+		drawn.set(bounds.left * 4, bounds.top * 4, minOf(view.width, bounds.right * 4), minOf(view.height, bounds.bottom * 4))
 		return true
 	}
 

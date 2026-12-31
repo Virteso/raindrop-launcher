@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.text.TextPaint
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -144,15 +145,8 @@ class SideIndexView(context: Context) : View(context) {
 				val size = if (isActive) small * ACTIVE_LETTER_SCALE else small
 				val color = if (isActive) colors.primary else withAlpha(colors.onBackground, 0.7f)
 				val y = topSpace + gap * (i + 1) + itemHeight * (i + 0.5f)
-				if (letter == SETTINGS_MARK) {
-					// About as tall as a letter of the same font size
-					drawGear(canvas, x, y, size * 1.2f, color)
-				} else {
-					paint.textSize = size
-					paint.typeface = if (isActive) look.indexFontBold else look.indexFont
-					paint.color = color
-					drawLetter(canvas, letter, x, y)
-				}
+				// A gear about as tall as a letter of the same font size
+				drawLetter(canvas, letter, x, y, size, size * 1.2f, color, if (isActive) look.indexFontBold else look.indexFont)
 			}
 		}
 
@@ -164,26 +158,22 @@ class SideIndexView(context: Context) : View(context) {
 		val cy = topSpace + fingerY
 		bubblePaint.color = withAlpha(colors.primaryContainer, 0.9f)
 		canvas.drawCircle(cx, cy, radius, bubblePaint)
-		if (letter == SETTINGS_MARK) {
-			drawGear(canvas, cx, cy, 32 * density, colors.onPrimaryContainer)
-		} else {
-			paint.textSize = context.spf(32f)
-			paint.typeface = look.indexFontBold
-			paint.color = colors.onPrimaryContainer
-			drawLetter(canvas, letter, cx, cy)
-		}
+		drawLetter(canvas, letter, cx, cy, context.spf(32f), 32 * density, colors.onPrimaryContainer, look.indexFontBold)
 	}
 
-	/** [letter] in [paint], centered on [cx], [cy]. */
-	private fun drawLetter(canvas: Canvas, letter: Char, cx: Float, cy: Float) {
+	/** [letter] centered on [cx], [cy]; the settings mark as a gear [gearSize] px wide. */
+	private fun drawLetter(canvas: Canvas, letter: Char, cx: Float, cy: Float, size: Float, gearSize: Float, color: Int, font: Typeface) {
+		if (letter == SETTINGS_MARK) {
+			val half = gearSize / 2
+			gear.setBounds(Math.round(cx - half), Math.round(cy - half), Math.round(cx + half), Math.round(cy + half))
+			gear.setTint(color)
+			gear.draw(canvas)
+			return
+		}
+		paint.textSize = size
+		paint.typeface = font
+		paint.color = color
 		glyph[0] = letter
 		canvas.drawText(glyph, 0, 1, cx, cy - (paint.ascent() + paint.descent()) / 2, paint)
-	}
-
-	private fun drawGear(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
-		val half = size / 2
-		gear.setBounds(Math.round(cx - half), Math.round(cy - half), Math.round(cx + half), Math.round(cy + half))
-		gear.setTint(color)
-		gear.draw(canvas)
 	}
 }

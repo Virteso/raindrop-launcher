@@ -8,13 +8,17 @@ import android.content.SharedPreferences
 import android.text.TextUtils
 import com.infesto.raindrop.data.models.AppFolder
 import com.infesto.raindrop.data.models.DateStyle
-import com.infesto.raindrop.data.models.FontChoice
+import com.infesto.raindrop.data.models.DEFAULT_FONT
+import com.infesto.raindrop.data.models.FONT_FILE
+import com.infesto.raindrop.data.models.HomeOptions
 import com.infesto.raindrop.data.models.IconShape
 import com.infesto.raindrop.data.models.ListAlign
 import com.infesto.raindrop.data.models.ListStyle
 import com.infesto.raindrop.data.models.SystemBarIcons
 import com.infesto.raindrop.data.models.ThemeSettings
+import com.infesto.raindrop.ui.WidgetPlace
 import com.infesto.raindrop.util.items
+import com.infesto.raindrop.util.named
 import com.infesto.raindrop.util.toId
 import com.infesto.raindrop.util.without
 
@@ -57,7 +61,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		private fun folderNameKey(id: Int) = "folder_name_$id"
 		private fun folderAppsKey(id: Int) = "folder_apps_$id"
 
-		// List style. Fonts are FontChoice ids: a built-in font name or "file:<name>"
+		// List style. Fonts are a ListFont name or "file:<name>"
 		private const val LIST_FONT = "list_font" // app names
 		private const val INDEX_FONT = "index_font"
 		private const val ICON_SHAPE = "icon_shape"
@@ -98,41 +102,43 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 	fun folders(): List<AppFolder> = readFolders()
 	fun homeAnchor(): Int = prefs.getInt(HOME_ANCHOR, DEFAULT_HOME_ANCHOR)
 	fun homeSideInset(): Int = prefs.getInt(HOME_SIDE_INSET, 0)
-	fun showFavoriteLabels(): Boolean = prefs.getBoolean(SHOW_FAVORITE_LABELS, true)
-	fun showHomeIndex(): Boolean = prefs.getBoolean(SHOW_HOME_INDEX, true)
-	fun showHomeClock(): Boolean = prefs.getBoolean(SHOW_HOME_CLOCK, false)
-	fun showHomeMedia(): Boolean = prefs.getBoolean(SHOW_HOME_MEDIA, false)
+	fun homeOptions() = HomeOptions(
+		prefs.getBoolean(SHOW_FAVORITE_LABELS, true),
+		prefs.getBoolean(SHOW_HOME_INDEX, true),
+		prefs.getBoolean(SHOW_HOME_CLOCK, false),
+		prefs.getBoolean(SHOW_HOME_MEDIA, false)
+	)
 	fun homeWidgets(): List<Int> = prefs.list(HOME_WIDGETS).mapNotNull { it.toId() }
 	fun mediaPromptShown(): Boolean = prefs.getBoolean(MEDIA_PROMPT_SHOWN, false)
 	fun listStyle(): ListStyle {
 		val p = prefs
-		val appFont = p.getString(LIST_FONT, null)
-		val clockFont = p.getString(CLOCK_FONT, null)
+		val appFont = p.getString(LIST_FONT, DEFAULT_FONT)!!
+		val clockFont = p.getString(CLOCK_FONT, DEFAULT_FONT)!!
 		return ListStyle(
-			appFont = FontChoice.fromId(appFont),
+			appFont = appFont,
 			// Until set separately, the alphabet uses the app font
-			indexFont = FontChoice.fromId(p.getString(INDEX_FONT, appFont)),
+			indexFont = p.getString(INDEX_FONT, appFont)!!,
 			iconSize = p.getInt(ICON_SIZE, ListStyle.DEFAULT_ICON_SIZE),
 			textSize = p.getInt(TEXT_SIZE, ListStyle.DEFAULT_TEXT_SIZE),
 			rowSpacing = p.getInt(ROW_SPACING, ListStyle.DEFAULT_ROW_SPACING),
 			indexSize = p.getInt(INDEX_SIZE, ListStyle.DEFAULT_INDEX_SIZE),
-			iconShape = IconShape.values().firstOrNull { it.name == p.getString(ICON_SHAPE, null) } ?: IconShape.SYSTEM,
+			iconShape = IconShape.values().named(p.getString(ICON_SHAPE, null), IconShape.SYSTEM),
 			iconRoundness = p.getFloat(ICON_ROUNDNESS, ListStyle.DEFAULT_ICON_ROUNDNESS),
 			iconRight = p.getBoolean(ICON_RIGHT, false),
 			indexLeft = p.getBoolean(INDEX_LEFT, false),
 			homeAlign = align(HOME_ALIGN),
 			listAlign = align(LIST_ALIGN),
-			clockFont = FontChoice.fromId(clockFont),
+			clockFont = clockFont,
 			clockSize = p.getInt(CLOCK_SIZE, ListStyle.DEFAULT_CLOCK_SIZE),
 			showDate = p.getBoolean(SHOW_DATE, true),
-			dateFormat = DateStyle.values().firstOrNull { it.name == p.getString(DATE_FORMAT, null) } ?: DateStyle.TEXT,
+			dateFormat = DateStyle.values().named(p.getString(DATE_FORMAT, null), DateStyle.TEXT),
 			// Until set separately, the date uses the clock font
-			dateFont = FontChoice.fromId(p.getString(DATE_FONT, clockFont)),
+			dateFont = p.getString(DATE_FONT, clockFont)!!,
 			dateSize = p.getInt(DATE_SIZE, ListStyle.DEFAULT_DATE_SIZE)
 		)
 	}
 
-	private fun align(key: String) = ListAlign.values().firstOrNull { it.name == prefs.getString(key, null) } ?: ListAlign.LEFT
+	private fun align(key: String) = ListAlign.values().named(prefs.getString(key, null), ListAlign.LEFT)
 
 	/** The color is [wallpaperHsl] (if known) until one is chosen (see setTheme). */
 	fun theme(wallpaperHsl: FloatArray?): ThemeSettings {
@@ -141,7 +147,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		val chosen = p.contains(THEME_HUE)
 		val wallpaper = if (chosen) null else wallpaperHsl
 		return ThemeSettings(
-			systemBarIcons = SystemBarIcons.values().firstOrNull { it.name == p.getString(SYSTEM_BAR_STYLE, null) } ?: defaults.systemBarIcons,
+			systemBarIcons = SystemBarIcons.values().named(p.getString(SYSTEM_BAR_STYLE, null), defaults.systemBarIcons),
 			hue = wallpaper?.get(0) ?: p.getFloat(THEME_HUE, defaults.hue),
 			saturation = wallpaper?.get(1) ?: p.getFloat(THEME_SATURATION, defaults.saturation),
 			lightness = wallpaper?.get(2) ?: p.getFloat(THEME_LIGHTNESS, defaults.lightness),
@@ -152,41 +158,43 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 	fun savedColors(): List<String> = prefs.list(SAVED_COLORS)
 
 	/** Package name -> custom name. */
-	fun customNames(): Map<String, String> =
-		prefs.all.entries
-			.filter { it.key.startsWith(APP_NAME_PREFIX) }
-			.associate { it.key.removePrefix(APP_NAME_PREFIX) to it.value as String }
+	fun customNames(): Map<String, String> {
+		val names = HashMap<String, String>()
+		prefs.all.forEach { (key, value) -> if (key.startsWith(APP_NAME_PREFIX)) names[key.substring(APP_NAME_PREFIX.length)] = value as String }
+		return names
+	}
 
-	fun setHomeAnchor(px: Int) = edit { putInt(HOME_ANCHOR, px) }
-	fun setHomeSideInset(px: Int) = edit { putInt(HOME_SIDE_INSET, px) }
-	fun setShowFavoriteLabels(show: Boolean) = edit { putBoolean(SHOW_FAVORITE_LABELS, show) }
-	fun setShowHomeIndex(show: Boolean) = edit { putBoolean(SHOW_HOME_INDEX, show) }
-	fun setShowHomeClock(show: Boolean) = edit { putBoolean(SHOW_HOME_CLOCK, show) }
-	fun setShowHomeMedia(show: Boolean) = edit { putBoolean(SHOW_HOME_MEDIA, show) }
-	fun setHomeWidgets(ids: List<Int>) = edit { putList(HOME_WIDGETS, ids.map { it.toString() }) }
+	fun setHomePosition(anchor: Int, sideInset: Int) = edit { putInt(HOME_ANCHOR, anchor); putInt(HOME_SIDE_INSET, sideInset) }
+	fun setHomeOptions(options: HomeOptions) = edit {
+		putBoolean(SHOW_FAVORITE_LABELS, options.labels)
+		putBoolean(SHOW_HOME_INDEX, options.index)
+		putBoolean(SHOW_HOME_CLOCK, options.clock)
+		putBoolean(SHOW_HOME_MEDIA, options.media)
+	}
+
+	/** Saves the widgets' [ids], and forgets the place of the [removed] one. */
+	fun setHomeWidgets(ids: List<Int>, removed: Int? = null) = edit { putString(HOME_WIDGETS, TextUtils.join(",", ids)); remove(WIDGET_PLACE_PREFIX + removed) }
 
 	/**
 	 * Where the user put the home widget [key] ("clock", "media" or another app's widget id) and its
 	 * size: x, y, width, height in dp. Null if it's at its default.
 	 */
-	fun widgetPlace(key: String): IntArray? {
+	fun widgetPlace(key: String): WidgetPlace? {
 		val parts = TextUtils.split(prefs.getString(WIDGET_PLACE_PREFIX + key, null) ?: return null, ",")
 		if (parts.size != 4) return null
-		val place = IntArray(4)
-		for (i in 0 until 4) place[i] = parts[i].toId() ?: return null
-		return place
+		return WidgetPlace(parts[0].toId() ?: return null, parts[1].toId() ?: return null, parts[2].toId() ?: return null, parts[3].toId() ?: return null)
 	}
 
 	/** Null goes back to the default. */
-	fun setWidgetPlace(key: String, place: IntArray?) = edit {
+	fun setWidgetPlace(key: String, place: WidgetPlace?) = edit {
 		if (place == null) remove(WIDGET_PLACE_PREFIX + key)
-		else putString(WIDGET_PLACE_PREFIX + key, "${place[0]},${place[1]},${place[2]},${place[3]}")
+		else putString(WIDGET_PLACE_PREFIX + key, "${place.x},${place.y},${place.width},${place.height}")
 	}
 	fun setMediaPromptShown() = edit { putBoolean(MEDIA_PROMPT_SHOWN, true) }
 
-	fun setListStyle(style: ListStyle) = edit {
-		putString(LIST_FONT, style.appFont.id)
-		putString(INDEX_FONT, style.indexFont.id)
+	fun setLook(style: ListStyle, theme: ThemeSettings, wallpaper: FloatArray?) = edit {
+		putString(LIST_FONT, style.appFont)
+		putString(INDEX_FONT, style.indexFont)
 		putInt(ICON_SIZE, style.iconSize)
 		putInt(TEXT_SIZE, style.textSize)
 		putInt(ROW_SPACING, style.rowSpacing)
@@ -197,15 +205,12 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 		putBoolean(INDEX_LEFT, style.indexLeft)
 		putString(HOME_ALIGN, style.homeAlign.name)
 		putString(LIST_ALIGN, style.listAlign.name)
-		putString(CLOCK_FONT, style.clockFont.id)
+		putString(CLOCK_FONT, style.clockFont)
 		putInt(CLOCK_SIZE, style.clockSize)
 		putBoolean(SHOW_DATE, style.showDate)
 		putString(DATE_FORMAT, style.dateFormat.name)
-		putString(DATE_FONT, style.dateFont.id)
+		putString(DATE_FONT, style.dateFont)
 		putInt(DATE_SIZE, style.dateSize)
-	}
-
-	fun setTheme(theme: ThemeSettings, wallpaper: FloatArray?) = edit {
 		putString(SYSTEM_BAR_STYLE, theme.systemBarIcons.name)
 		// Only a color other than the wallpaper's counts as chosen: otherwise saving any style
 		// setting would stop the theme following the wallpaper
@@ -226,7 +231,7 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 	/** Switches back to the default font wherever [fileName] is chosen (e.g. it was deleted). */
 	fun clearFontIfChosen(fileName: String) = edit {
 		items(LIST_FONT, INDEX_FONT, CLOCK_FONT, DATE_FONT).forEach { key ->
-			if (prefs.getString(key, null) == FontChoice.File(fileName).id) putString(key, FontChoice.Default.id)
+			if (prefs.getString(key, null) == FONT_FILE + fileName) putString(key, DEFAULT_FONT)
 		}
 	}
 
@@ -239,7 +244,11 @@ class SettingsRepository(context: Context, private val onChange: () -> Unit) {
 
 	fun setHidden(packageNames: Set<String>) = edit { putStringSet(HIDDEN, packageNames) }
 
-	fun setFolders(folders: List<AppFolder>) = edit { writeFolders(folders) }
+	/** Saves the folders, and hides the app [hide] with them. */
+	fun setFolders(folders: List<AppFolder>, hide: String? = null) = edit {
+		writeFolders(folders)
+		if (hide != null) putStringSet(HIDDEN, hidden() + hide)
+	}
 
 	/** Deletes a folder, removes it from favorites and unhides its apps so they return to the main list. */
 	fun deleteFolder(folderId: Int) = edit {

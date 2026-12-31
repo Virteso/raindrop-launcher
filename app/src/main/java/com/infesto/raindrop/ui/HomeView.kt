@@ -13,9 +13,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.infesto.raindrop.R
+import com.infesto.raindrop.data.models.HomeOptions
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.ListAlign
-import com.infesto.raindrop.util.items
 import com.infesto.raindrop.util.toId
 
 /**
@@ -34,18 +34,15 @@ class HomeEdit(
 )
 
 /** What the home screen shows. */
-data class HomeConfig(
+class HomeConfig(
 	val items: List<LauncherItem>,
 	val look: Look,
 	/** Where the favorites start (px from the top). */
 	val anchorY: Int,
 	/** Extra distance (px) from the screen side the favorites are aligned to. */
 	val sideInset: Int,
-	val showLabels: Boolean,
-	/** The clock widget, in the widget section just above the favorites (it moves with them). */
-	val showClock: Boolean,
-	/** The widget with controls for playing media; shown first whenever something plays. */
-	val showMedia: Boolean,
+	/** The clock and media controls are in the widget section just above the favorites (it moves with them). */
+	val options: HomeOptions,
 	/** Other apps' widgets (ids), after the clock and media. */
 	val appWidgets: List<Int>,
 	val insetTop: Int,
@@ -110,12 +107,12 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 
 	init {
 		topBox.addView(widgets, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-		content.addView(topBox, lp())
-		content.addView(favorites, lp())
-		scroll.addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-		addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-		addView(editOverlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-		addView(editor, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+		content.addView(topBox)
+		content.addView(favorites)
+		scroll.addView(content)
+		addView(scroll)
+		addView(editOverlay)
+		addView(editor)
 		editOverlay.visibility = GONE
 		if (interactive) {
 			// Items take their own presses, so this only fires on empty space
@@ -141,36 +138,16 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		// The favorites start there, or lower if a widget reaches further down
 		widgets.anchor = config.anchorY - config.insetTop
 
-		if (old == null || old.items != config.items || old.look !== look || old.showLabels != config.showLabels ||
+		if (old == null || old.items != config.items || old.look !== look || old.options.labels != config.options.labels ||
 			rowsEditable != (editOverlay.edit != null)
 		) buildRows()
 
-		if (config.showClock) {
-			val clock = clock ?: ClockView(context, interactive).also {
-				clock = it
-				widgets.addView(it, 0, lp())
-				if (interactive) it.setOnLongClickListener { onWidgetLongPress(CLOCK); true }
-			}
-			clock.setLook(look)
-		} else {
-			clock?.let { widgets.removeView(it) }
-			clock = null
-		}
-		if (config.showMedia) {
-			val media = media ?: MediaView(context).also {
-				media = it
-				widgets.addView(it, if (clock == null) 0 else 1)
-				widgets.preferred = it
-				if (interactive) it.setOnLongClickListener { onWidgetLongPress(MEDIA); true }
-			}
-			media.setLook(look)
-		} else {
-			media?.let { widgets.removeView(it) }
-			media = null
-		}
+		clock = builtIn(config.options.clock, clock, CLOCK, 0) { ClockView(context, interactive) } as ClockView?
+		clock?.setLook(look)
+		media = builtIn(config.options.media, media, MEDIA, if (clock == null) 0 else 1) { MediaView(context) } as MediaView?
+		widgets.preferred = media
+		media?.setLook(look)
 		bindAppWidgets(config.appWidgets, show = old != null)
-		clock?.let { widgets.setPlace(it, widgetPlace(CLOCK)) }
-		media?.let { widgets.setPlace(it, widgetPlace(MEDIA)) }
 		appWidgetViews.forEach { (id, view) -> widgets.setPlace(view, widgetPlace(id.toString())) }
 		widgets.dotColor = look.colors.onBackground
 		editOverlay.colors = look.colors
@@ -197,6 +174,20 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 	/** Ends moving and resizing a widget, keeping where it is. */
 	fun stopWidgetEdit() = editor.finish()
 
+	/** Adds or removes a built-in widget; the new state of its [view]. */
+	private fun builtIn(shown: Boolean, view: View?, key: String, index: Int, create: () -> View): View? {
+		if (!shown) {
+			if (view != null) widgets.removeView(view)
+			return null
+		}
+		val widget = view ?: create().also {
+			widgets.addView(it, index)
+			if (interactive) it.setOnLongClickListener { onWidgetLongPress(key); true }
+		}
+		widgets.setPlace(widget, widgetPlace(key))
+		return widget
+	}
+
 	/** Adds and removes the other apps' widgets to match [ids]; with [show], a new one is shown. */
 	private fun bindAppWidgets(ids: List<Int>, show: Boolean) {
 		val factory = appWidgetFactory ?: return
@@ -220,7 +211,7 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 		config.items.forEach { item ->
 			val row = ItemRow(context)
 			row.align = look.style.homeAlign
-			row.bindItem(item, look, config.showLabels)
+			row.bindItem(item, look, config.options.labels)
 			if (rowsEditable) {
 				// The whole row is the drag handle; taps do nothing while editing
 				val remove = ui.iconButton(R.drawable.ic_clear, "Remove ${item.label} from favorites", Ui.ButtonStyle.TONAL) {
@@ -233,26 +224,15 @@ class HomeView(context: Context, private val interactive: Boolean) : FrameLayout
 					addView(remove)
 					setOnTouchListener(ReorderDrag(this))
 				}
-				favorites.addView(line, lp())
+				favorites.addView(line)
 				return@forEach
 			}
 			if (interactive) {
 				row.background = ripple()
-				row.setOnClickListener {
-					when (item) {
-						is LauncherItem.App -> callbacks?.onApp(item.app)
-						is LauncherItem.Folder -> callbacks?.onFolder(item)
-					}
-				}
-				row.setOnLongClickListener {
-					when (item) {
-						is LauncherItem.App -> callbacks?.onAppLong(item.app)
-						is LauncherItem.Folder -> callbacks?.onFolderLong(item)
-					}
-					true
-				}
+				row.setOnClickListener { callbacks?.onItem(item) }
+				row.setOnLongClickListener { callbacks?.onItemLong(item); true }
 			}
-			favorites.addView(row, lp())
+			favorites.addView(row)
 		}
 	}
 
@@ -450,8 +430,9 @@ private class EditOverlay(context: Context) : FrameLayout(context) {
 		val left = minOf(lineFrom, lineTo)
 		val right = maxOf(lineFrom, lineTo)
 		// White lines with dark edges: visible on both light and dark wallpapers
-		for ((color, half) in items(withAlpha(Color.BLACK, 0.6f) to 2 * d, Color.WHITE to d)) {
-			paint.color = color
+		for (i in 2 downTo 1) {
+			val half = i * d
+			paint.color = if (i == 2) withAlpha(Color.BLACK, 0.6f) else Color.WHITE
 			canvas.drawRect(left, top - half, right, top + half, paint)
 			// Starts 16dp below the corner where the top line would meet it
 			if (sideways) canvas.drawRect(sideX - half, top + 16 * d, sideX + half, bottom, paint)

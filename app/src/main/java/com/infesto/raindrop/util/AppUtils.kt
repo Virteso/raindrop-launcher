@@ -9,6 +9,7 @@ import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -24,10 +25,12 @@ import java.util.Collections
  */
 fun getInstalledApps(context: Context, iconSize: Int, packageName: String? = null): List<AppInfo> {
 	val pm = context.packageManager
-	val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
-	return pm.queryIntentActivities(intent, 0).distinctBy { it.activityInfo.packageName }
+	return pm.queryIntentActivities(launcherIntent(packageName), 0).distinctBy { it.activityInfo.packageName }
 		.map { AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.loadIcon(pm).toUnmaskedBitmap(iconSize)) }.sortedByLabel()
 }
+
+/** Finds launcher activities, of one app or (with null) all. */
+private fun launcherIntent(packageName: String?) = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
 
 /**
  * Draws the icon into a [size] square without the system mask, so it can be cut to any shape.
@@ -46,10 +49,14 @@ private fun Drawable.toUnmaskedBitmap(size: Int): Bitmap {
 		draw(canvas)
 		// Draw it again from the source (sharp, unlike scaling these pixels up) with the drawn part
 		// filling the square, centered
-		val content = drawnBounds(bitmap)
-		if (content != null) {
-			val (left, top, side) = content
+		// (faint pixels don't count: soft shadows, antialiasing)
+		val drawn = drawnBounds(bitmap, 0x40)
+		if (drawn != null) {
+			// The smallest square around it, the shorter side centered
+			val side = maxOf(drawn.width(), drawn.height())
 			if (side < size) {
+				val left = drawn.left - (side - drawn.width()) / 2f
+				val top = drawn.top - (side - drawn.height()) / 2f
 				val scale = size.toFloat() / side
 				bitmap.eraseColor(Color.TRANSPARENT)
 				setBounds((-left * scale).toInt(), (-top * scale).toInt(), ((size - left) * scale).toInt(), ((size - top) * scale).toInt())
@@ -60,33 +67,21 @@ private fun Drawable.toUnmaskedBitmap(size: Int): Bitmap {
 	return bitmap
 }
 
-/**
- * The smallest square (left, top, side) around the clearly visible pixels, centered on them; null if
- * there are none. Faint pixels (soft shadows, antialiasing) don't count.
- */
-private fun drawnBounds(bitmap: Bitmap): FloatArray? {
+/** The bounds of the pixels with more than [alpha] (0-255); null if there are none. */
+fun drawnBounds(bitmap: Bitmap, alpha: Int): Rect? {
 	val w = bitmap.width
 	val h = bitmap.height
 	val pixels = IntArray(w * h)
 	bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-	var minX = w
-	var minY = h
-	var maxX = -1
-	var maxY = -1
-	for (y in 0 until h) {
-		for (x in 0 until w) {
-			if (pixels[y * w + x] ushr 24 > 0x40) {
-				if (x < minX) minX = x
-				if (x > maxX) maxX = x
-				if (y < minY) minY = y
-				if (y > maxY) maxY = y
-			}
-		}
+	val bounds = Rect(w, h, 0, 0)
+	for (i in pixels.indices) if (pixels[i] ushr 24 > alpha) {
+		val x = i % w
+		if (x < bounds.left) bounds.left = x
+		if (x >= bounds.right) bounds.right = x + 1
+		if (bounds.bottom == 0) bounds.top = i / w
+		bounds.bottom = i / w + 1
 	}
-	if (maxX < 0) return null
-	val side = maxOf(maxX - minX, maxY - minY) + 1
-	// The shorter side is centered within the square
-	return floatArrayOf(minX - (side - (maxX - minX + 1)) / 2f, minY - (side - (maxY - minY + 1)) / 2f, side.toFloat())
+	return if (bounds.isEmpty) null else bounds
 }
 
 /**
@@ -97,17 +92,15 @@ private fun drawnBounds(bitmap: Bitmap): FloatArray? {
 fun isLauncherChange(context: Context, pkg: String, intent: Intent): Boolean {
 	val changed = intent.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST) ?: return true
 	if (pkg in changed) return true
-	val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
 	// Disabled ones too: the alias just switched away from is disabled now
-	return context.packageManager.queryIntentActivities(launcher, PackageManager.MATCH_DISABLED_COMPONENTS).any { it.activityInfo.name in changed }
+	return context.packageManager.queryIntentActivities(launcherIntent(pkg), PackageManager.MATCH_DISABLED_COMPONENTS).any { it.activityInfo.name in changed }
 }
 
-fun launchApp(context: Context, app: AppInfo) {
-	val intent = context.packageManager.getLaunchIntentForPackage(app.packageName) ?: return
+fun launchApp(context: Context, packageName: String) {
 	try {
-		context.startActivity(intent)
-	} catch (_: ActivityNotFoundException) {
-		// Uninstalled in the meantime
+		context.startActivity(context.packageManager.getLaunchIntentForPackage(packageName) ?: return)
+	} catch (_: RuntimeException) {
+		// Uninstalled in the meantime, or not allowed to start it
 	}
 }
 

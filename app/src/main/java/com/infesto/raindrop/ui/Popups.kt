@@ -1,5 +1,6 @@
 package com.infesto.raindrop.ui
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.ShortcutInfo
 import android.graphics.Color
@@ -44,15 +45,12 @@ class Popup(
 	fun show() {
 		if (isShowing) return
 		isShowing = true
-		val context = content.context
-		// Hides the search keyboard, as a dialog window taking the focus did
-		context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(content.windowToken, 0)
 		// Still closing when it's reopened right away
 		scrim.animate().cancel()
 		content.animate().cancel()
 		(holder.parent as? ViewGroup)?.removeView(holder)
-		holder.isEnabled = true
-		(context as Activity).findViewById<ViewGroup>(android.R.id.content).addView(holder)
+		holder.isClickable = false
+		(content.context as Activity).findViewById<ViewGroup>(android.R.id.content).addView(holder)
 		holder.requestApplyInsets()
 
 		scrim.animate().alpha(1f).setDuration(ENTER_MS)
@@ -79,8 +77,9 @@ class Popup(
 		if (!isShowing) return
 		isShowing = false
 		Popups.closed(this)
-		content.context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(holder.windowToken, 0)
-		holder.isEnabled = false
+		holder.hideKeyboard()
+		// Takes the touches while it closes (see Ui.showPopup)
+		holder.isClickable = true
 		scrim.animate().alpha(0f).setDuration(EXIT_MS)
 		val out = content.animate().setDuration(EXIT_MS)
 		if (bottom) out.translationY(content.height.toFloat()) else out.alpha(0f)
@@ -114,17 +113,18 @@ fun Ui.homeMenu(
 	onHomeSettings: () -> Unit,
 	onLauncherSettings: () -> Unit
 ) {
-	lateinit var dialog: Popup
-	fun item(label: String, icon: Int, action: () -> Unit) = menuItem(label, icon, 12) { dialog.dismiss(); action() }
-	val items = listOfNotNull(
-		item("Edit home screen", R.drawable.ic_edit, onEditPosition),
-		item("Add widget", R.drawable.ic_add, onAddWidget),
-		onRemoveWidget?.let { item("Remove widget", R.drawable.ic_delete, it) },
-		item("Home screen settings", R.drawable.ic_home, onHomeSettings),
-		item("Raindrop settings", R.drawable.ic_settings, onLauncherSettings)
+	val content = vertical(
+		popupItem("Edit home screen", icon(R.drawable.ic_edit), onEditPosition),
+		popupItem("Add widget", icon(R.drawable.ic_add), onAddWidget)
 	)
-	dialog = sheet(vertical(*items.toTypedArray()))
+	if (onRemoveWidget != null) content.addView(popupItem("Remove widget", icon(R.drawable.ic_delete), onRemoveWidget))
+	content.addView(popupItem("Home screen settings", icon(R.drawable.ic_home), onHomeSettings))
+	content.addView(popupItem("Raindrop settings", icon(R.drawable.ic_settings), onLauncherSettings))
+	sheet(content)
 }
+
+/** A menu item in a popup, which it closes first (the top one, as it's being tapped). */
+fun Ui.popupItem(label: String, icon: View, action: () -> Unit) = menuItem(label, icon, 12) { Popups.dismissTop(); action() }
 
 /**
  * An icon in an app or folder long-press menu. With a [badge], the icon is a folder with that small
@@ -143,14 +143,10 @@ fun favoriteAction(isFavorite: Boolean, run: () -> Unit) = SheetAction(
  * app's own [shortcuts], and the launcher settings below. Any choice closes the sheet first.
  */
 fun Ui.actionSheet(title: String, actions: List<SheetAction>, shortcuts: List<ShortcutInfo> = ArrayList(), onLauncherSettings: () -> Unit) {
-	lateinit var dialog: Popup
 	val row = horizontal().apply { pad(16, 0, 16, 0) }
 	actions.forEach { action ->
-		val button = if (action.badge == 0) {
-			iconButton(action.icon, action.description) { dialog.dismiss(); action.run() }
-		} else {
-			folderButton(action.badge, action.description).apply { setOnClickListener { dialog.dismiss(); action.run() } }
-		}
+		val button = if (action.badge == 0) iconButton(action.icon, action.description) {} else folderButton(action.badge, action.description)
+		button.setOnClickListener { Popups.dismissTop(); action.run() }
 		row.addView(FrameLayout(context).apply {
 			addView(button, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
 		}, LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -159,11 +155,11 @@ fun Ui.actionSheet(title: String, actions: List<SheetAction>, shortcuts: List<Sh
 	val content = vertical(titleView, row, divider())
 	shortcuts.forEach { shortcut ->
 		val icon = ImageView(context).apply { setImageDrawable(shortcutIcon(context, shortcut)); layoutParams = lp(dp(24), dp(24)) }
-		content.addView(menuItem((shortcut.longLabel ?: shortcut.shortLabel).toString(), icon, 12) { dialog.dismiss(); launchShortcut(context, shortcut) })
+		content.addView(popupItem((shortcut.longLabel ?: shortcut.shortLabel).toString(), icon) { launchShortcut(context, shortcut) })
 	}
 	if (shortcuts.isNotEmpty()) content.addView(divider())
-	content.addView(menuItem("Raindrop Settings", R.drawable.ic_list, 12) { dialog.dismiss(); onLauncherSettings() })
-	dialog = sheet(content)
+	content.addView(popupItem("Raindrop Settings", icon(R.drawable.ic_list), onLauncherSettings))
+	sheet(content)
 }
 
 /** Folder icon with a small [badge] (e.g. plus or cross) in its bottom-right corner. */
@@ -198,7 +194,7 @@ fun Ui.folderDialog(
 ): FolderPopup {
 	val list = vertical()
 	val scroll = MaxHeightScrollView(context, dp(420)).apply { addView(list) }
-	lateinit var dialog: Popup
+	val margin = dp(8)
 	fun fill(folder: LauncherItem.Folder) {
 		list.removeAllViews()
 		if (folder.apps.isEmpty()) {
@@ -208,13 +204,13 @@ fun Ui.folderDialog(
 			list.addView(ItemRow(context).apply {
 				bindItem(LauncherItem.App(app), look)
 				background = ripple()
-				setOnClickListener { dialog.dismiss(); onAppClick(app) }
+				setOnClickListener { Popups.dismissTop(); onAppClick(app) }
 				setOnLongClickListener { onAppLongClick(app); true }
-			}, lp().apply { setMargins(dp(8), 0, dp(8), 0) })
+			}, lp().apply { setMargins(margin, 0, margin, 0) })
 		}
 	}
 	fill(folder)
-	dialog = this.dialog(folder.label, scroll)
+	val dialog = dialog(folder.label, scroll)
 	return FolderPopup(dialog, scroll) { updated -> if (updated == null) dialog.dismiss() else if (dialog.isShowing) fill(updated) }
 }
 
@@ -230,14 +226,13 @@ fun Ui.folderPicker(
 	onFolderSelected: (folderId: Int, hideFromList: Boolean) -> Unit,
 	onNewFolder: (hideFromList: Boolean) -> Unit
 ) {
-	lateinit var dialog: Popup
 	var hide = false
 	fun pickerRow(label: String, icon: View, onClick: () -> Unit) =
-		horizontal(icon, space(16), text(label, singleLine = true)).apply { pad(24, 10, 24, 10); clickable { dialog.dismiss(); onClick() } }
+		horizontal(icon, space(16), text(label, singleLine = true)).apply { pad(24, 10, 24, 10); clickable { Popups.dismissTop(); onClick() } }
 
 	val list = vertical()
 	folders.forEach { folder ->
-		list.addView(pickerRow(folder.label, IconView(context, dp(32), folder, style, colors)) { onFolderSelected(folder.folder.id, hide) })
+		list.addView(pickerRow(folder.label, FolderIcon(context, folder, style, colors)) { onFolderSelected(folder.folder.id, hide) })
 	}
 	list.addView(pickerRow("New folder…", FrameLayout(context).apply {
 		addView(icon(R.drawable.ic_add), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
@@ -246,14 +241,15 @@ fun Ui.folderPicker(
 	val body = vertical(MaxHeightScrollView(context, dp(320)).apply { addView(list) })
 	// Already-hidden apps stay hidden; only ask when it would change something
 	if (!isAppHidden) {
-		val box = checkBox(false)
+		val box = checkBox()
 		body.addView(divider())
 		body.addView(horizontal(box, space(8), text("Hide app from app list")).apply { pad(16, 0, 24, 0); clickable { box.toggle(); hide = box.isChecked } })
 	}
-	dialog = this.dialog("Add \"${app.label}\" to folder", body, textButton("Cancel") { dialog.dismiss() })
+	dialog("Add \"${app.label}\" to folder", body, textButton("Cancel") {})
 }
 
 /** Text input dialog for naming folders (create/rename) and renaming apps. */
+@SuppressLint("SetTextI18n") // Just numbers
 fun Ui.nameDialog(
 	title: String,
 	initialName: String,
@@ -263,32 +259,22 @@ fun Ui.nameDialog(
 	/** Whether an empty name can be confirmed (e.g. to restore an app's own name). */
 	allowBlank: Boolean = false
 ) {
-	lateinit var dialog: Popup
 	val counter = text("", 12f, colors.onSurfaceVariant).apply { pad(16, 4, 0, 0) }
 	val field = textField(initialName.take(MAX_NAME_LENGTH), placeholder).apply {
 		filters = arrayOf(InputFilter.LengthFilter(MAX_NAME_LENGTH))
 		inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
 		imeOptions = EditorInfo.IME_ACTION_DONE
 	}
-	lateinit var confirm: View
-	fun canConfirm() = allowBlank || field.text.isNotBlank()
+	val confirm = textButton(confirmLabel) { onConfirm(field.text.toString()) }
 	fun update() {
-		counter.text = "%d / %d".format(field.text.length, MAX_NAME_LENGTH)
-		confirm.isEnabled = canConfirm()
-		confirm.alpha = if (canConfirm()) 1f else 0.38f
+		counter.text = "${field.text.length} / $MAX_NAME_LENGTH"
+		confirm.enable(allowBlank || field.text.isNotBlank())
 	}
-
-	fun done() {
-		if (!canConfirm()) return
-		dialog.dismiss()
-		onConfirm(field.text.toString())
-	}
-	confirm = textButton(confirmLabel) { done() }
-	field.setOnEditorActionListener { _, _, _ -> done(); true }
+	field.setOnEditorActionListener { _, _, _ -> if (confirm.isEnabled) confirm.callOnClick(); true }
 	field.afterTextChanged { update() }
 	update()
 	val body = vertical(field, counter).apply { pad(24, 0, 24, 0) }
-	dialog = this.dialog(title, body, textButton("Cancel") { dialog.dismiss() }, confirm)
+	dialog(title, body, textButton("Cancel") {}, confirm)
 	field.setSelection(field.text.length)
 	field.requestFocus()
 	// Once the field is attached and focused
@@ -324,7 +310,6 @@ fun Ui.mediaAccessDialog(onAllow: () -> Unit) = confirmDialog(
 
 /** A dialog with a [message] and two buttons: [cancel] just closes it, [confirm] closes it and runs [onConfirm]. */
 private fun Ui.confirmDialog(title: String, message: String, cancel: String, confirm: String, onConfirm: () -> Unit) {
-	lateinit var dialog: Popup
 	val body = text(message, 14f, colors.onSurfaceVariant).apply { pad(24, 0, 24, 0) }
-	dialog = this.dialog(title, body, textButton(cancel) { dialog.dismiss() }, textButton(confirm) { dialog.dismiss(); onConfirm() })
+	dialog(title, body, textButton(cancel) {}, textButton(confirm, onConfirm))
 }

@@ -5,7 +5,6 @@ import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Drawable
@@ -16,12 +15,13 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.ui.MaxHeightScrollView
-import com.infesto.raindrop.ui.Popup
 import com.infesto.raindrop.ui.Popups
 import com.infesto.raindrop.ui.WidgetHostView
 import com.infesto.raindrop.ui.lp
 import com.infesto.raindrop.ui.pad
-import java.util.Collections
+import com.infesto.raindrop.ui.popupItem
+import com.infesto.raindrop.util.Labeled
+import com.infesto.raindrop.util.sortedByLabel
 
 /**
  * Other apps' widgets in the home screen's widget section: hosting them, adding one (pick, get the
@@ -67,16 +67,14 @@ class AppWidgets(private val activity: MainActivity) {
 	fun pick() = Thread {
 		val pm = activity.packageManager
 		val density = activity.resources.displayMetrics.densityDpi
-		// (size) Collections.sort, not sortedBy: see Small.kt
 		val widgets = manager.installedProviders
-			.mapTo(ArrayList()) { info ->
+			.map { info ->
 				val label = info.loadLabel(pm)
 				// Android 11 can't tell the widget's app: just the widget's name then
 				val app = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) label
 				else info.activityInfo.applicationInfo.loadLabel(pm).toString()
 				WidgetChoice(if (label == app) app else "$app: $label", info.loadIcon(activity, density), info)
-			}
-		Collections.sort(widgets) { a, b -> a.label.lowercase().compareTo(b.label.lowercase()) }
+			}.sortedByLabel()
 		activity.runOnUiThread {
 			if (!activity.isDestroyed && activity.state == LauncherState.MAIN && !activity.settings.isOpen &&
 				!Popups.isOpen && !activity.home.isEditing && !activity.home.isResizing
@@ -84,18 +82,17 @@ class AppWidgets(private val activity: MainActivity) {
 		}
 	}.start()
 
-	private class WidgetChoice(val label: String, val icon: Drawable?, val info: AppWidgetProviderInfo)
+	private class WidgetChoice(override val label: String, val icon: Drawable?, val info: AppWidgetProviderInfo) : Labeled
 
 	private fun showChoices(widgets: List<WidgetChoice>) {
 		val ui = activity.ui()
-		lateinit var sheet: Popup
 		val list = ui.vertical()
 		widgets.forEach { choice ->
 			val icon = ImageView(activity).apply { setImageDrawable(choice.icon); layoutParams = LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)) }
-			list.addView(ui.menuItem(choice.label, icon, 12) { sheet.dismiss(); add(choice.info) })
+			list.addView(ui.popupItem(choice.label, icon) { add(choice.info) })
 		}
 		if (list.childCount == 0) list.addView(ui.text("No widgets installed").apply { pad(24, 16, 24, 16) })
-		sheet = ui.sheet(ui.vertical(ui.sectionTitle("Add widget"), MaxHeightScrollView(activity, ui.dp(420)).apply { addView(list) }))
+		ui.sheet(ui.vertical(ui.sectionTitle("Add widget"), MaxHeightScrollView(activity, ui.dp(420)).apply { addView(list) }))
 	}
 
 	private fun add(info: AppWidgetProviderInfo) {
@@ -140,10 +137,8 @@ class AppWidgets(private val activity: MainActivity) {
 		if (info.configure == null || optional) return added(id)
 		try {
 			host.startAppWidgetConfigureActivityForResult(activity, id, 0, REQUEST_CONFIGURE, null)
-		} catch (_: ActivityNotFoundException) {
-			added(id)
-		} catch (_: SecurityException) {
-			// Its configure screen can't be opened from here: add it unconfigured
+		} catch (_: RuntimeException) {
+			// Its configure screen is gone or can't be opened from here: add it unconfigured
 			added(id)
 		}
 	}

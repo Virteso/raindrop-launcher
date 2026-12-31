@@ -8,7 +8,6 @@ import com.infesto.raindrop.ui.Colors
 import com.infesto.raindrop.ui.FAVORITES_MARK
 import com.infesto.raindrop.ui.ItemCallbacks
 import com.infesto.raindrop.ui.Look
-import com.infesto.raindrop.ui.ManageMode
 import com.infesto.raindrop.ui.SETTINGS_MARK
 import com.infesto.raindrop.ui.SettingsScreen
 import com.infesto.raindrop.ui.SideIndexView
@@ -77,12 +76,7 @@ class AppListPage(private val activity: MainActivity, callbacks: ItemCallbacks) 
 	fun update(force: Boolean) {
 		val model = activity.model
 		val groups = if (isManaging) model.letterGroupsWithHidden() else model.letterGroups
-		list.manage = if (isManaging) ManageMode(
-			model.hidden,
-			model.favorites,
-			onToggleHidden = { model.toggleHidden(it) },
-			onToggleFavorite = { model.toggleFavorite(it) }
-		) else null
+		list.manage = if (isManaging) model else null
 		list.setGroups(
 			groups,
 			AppListView.settingsActions(

@@ -12,12 +12,10 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowInsets
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import com.infesto.raindrop.data.LauncherModel
-import com.infesto.raindrop.data.models.AppInfo
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.data.models.LauncherState
 import com.infesto.raindrop.data.models.ThemeSettings
@@ -133,7 +131,7 @@ class MainActivity : Activity() {
 		if (model.shouldOfferMedia()) {
 			model.mediaOffered()
 			ui().mediaAccessDialog {
-				model.setShowHomeMedia(true)
+				model.setHomeOptions(model.homeOptions.copy().apply { media = true })
 				// Opened from here too (not just the home settings): the controls stay empty without access
 				if (!hasMediaAccess(this)) openMediaAccessSettings(this)
 			}
@@ -188,18 +186,23 @@ class MainActivity : Activity() {
 		launcher = FrameLayout(this)
 		settings = SettingsPage(this, launcher)
 		val callbacks = object : ItemCallbacks {
-			override fun onApp(app: AppInfo) = launchApp(this@MainActivity, app)
-			override fun onAppLong(app: AppInfo) = showAppMenu(app)
-			override fun onFolder(folder: LauncherItem.Folder) = showFolder(folder)
-			override fun onFolderLong(folder: LauncherItem.Folder) = showFolderMenu(folder)
+			override fun onItem(item: LauncherItem) = when (item) {
+				is LauncherItem.App -> launchApp(this@MainActivity, item.key)
+				is LauncherItem.Folder -> showFolder(item)
+			}
+
+			override fun onItemLong(item: LauncherItem) = when (item) {
+				is LauncherItem.App -> showAppMenu(item.app)
+				is LauncherItem.Folder -> showFolderMenu(item)
+			}
 		}
 		search = SearchPage(this, callbacks)
 		appList = AppListPage(this, callbacks)
 		home = HomePage(this, callbacks)
 
 		// Later children are drawn on top; the shown view is raised above the rest (see show)
-		items(search.list, appList.list, home.view).forEach { launcher.addView(it, fill()); it.alpha = 0f; it.visibility = View.INVISIBLE }
-		launcher.addView(appList.sideIndex, fill())
+		items(search.list, appList.list, home.view).forEach { launcher.addView(it); it.alpha = 0f; it.visibility = View.INVISIBLE }
+		launcher.addView(appList.sideIndex)
 		// On the home screen, presses on a widget reach it (its long press, its resize handles)
 		appList.sideIndex.passesThrough = { x, y -> state == LauncherState.MAIN && home.view.isWidgetAt(x, y) }
 		launcher.addView(search.box)
@@ -222,8 +225,6 @@ class MainActivity : Activity() {
 			if (bottom - top != oldBottom - oldTop || right - left != oldRight - oldLeft) root.post { layoutViews() }
 		}
 	}
-
-	private fun fill() = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
 
 	/** Everything that depends on the screen size, insets, style or favorites position. */
 	fun layoutViews() {
@@ -287,7 +288,7 @@ class MainActivity : Activity() {
 		show(home.view, shown == LauncherState.MAIN, instant)
 		appList.showIndex(
 			visible = !home.isEditing && !home.isResizing && (state == LauncherState.MAIN || state == LauncherState.ALL_APPS),
-			lettersVisible = model.showHomeIndex || state != LauncherState.MAIN
+			lettersVisible = model.homeOptions.index || state != LauncherState.MAIN
 		)
 	}
 
@@ -319,7 +320,7 @@ class MainActivity : Activity() {
 	private fun showFolder(folder: LauncherItem.Folder) {
 		val id = folder.folder.id
 		val popup = folderPopups[id]?.also { it.show() }
-			?: ui().folderDialog(folder, look, { launchApp(this, it) }, { showAppMenu(it) }).also { folderPopups[id] = it }
+			?: ui().folderDialog(folder, look, { launchApp(this, it.packageName) }, { showAppMenu(it) }).also { folderPopups[id] = it }
 		openFolder = id to popup
 	}
 

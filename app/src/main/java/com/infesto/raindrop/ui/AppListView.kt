@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import com.infesto.raindrop.R
+import com.infesto.raindrop.data.LauncherModel
 import com.infesto.raindrop.data.models.LauncherItem
 import com.infesto.raindrop.util.items
 
@@ -26,17 +27,6 @@ const val FAVORITES_MARK = '★'
 
 /** A shortcut in the settings section that ends the A-Z list. */
 class ListAction(val label: String, val icon: Int, val onClick: () -> Unit)
-
-/**
- * The list's manage mode: each app gets an eye (shown/hidden) and a star (favorite) button, each
- * folder a star. Keys are package names or folder keys, as in [LauncherItem.key].
- */
-class ManageMode(
-	val hidden: Set<String>,
-	val favorites: List<String>,
-	val onToggleHidden: (packageName: String) -> Unit,
-	val onToggleFavorite: (key: String) -> Unit
-)
 
 /**
  * The A-Z list (letter headers, then a settings section) or, without [withHeaders], the search
@@ -58,8 +48,11 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		set(value) { field = value; invalidateViews() }
 	var callbacks: ItemCallbacks? = null
 
-	/** Non-null puts the list in manage mode (taps on rows then do nothing). */
-	var manage: ManageMode? = null
+	/**
+	 * Non-null puts the list in manage mode: each app gets an eye (shown/hidden) and a star (favorite)
+	 * button, each folder a star, which change this model. Taps on rows then do nothing.
+	 */
+	var manage: LauncherModel? = null
 		set(value) { field = value; adapter.notifyDataSetChanged() }
 
 	/** Called once per drag when the user keeps pulling down after reaching the top of the list. */
@@ -151,20 +144,12 @@ class AppListView(context: Context, private val withHeaders: Boolean) : ListView
 		})
 		setOnItemClickListener { _, _, position, _ ->
 			val entry = entries[position]
-			if (manage != null && entry.item != null) return@setOnItemClickListener
-			when (val item = entry.item) {
-				is LauncherItem.App -> callbacks?.onApp(item.app)
-				is LauncherItem.Folder -> callbacks?.onFolder(item)
-				null -> entry.action?.onClick?.invoke()
-			}
+			if (entry.item == null) entry.action?.onClick?.invoke() else if (manage == null) callbacks?.onItem(entry.item)
 		}
 		setOnItemLongClickListener { _, _, position, _ ->
-			when (val item = entries[position].item) {
-				is LauncherItem.App -> callbacks?.onAppLong(item.app)
-				is LauncherItem.Folder -> callbacks?.onFolderLong(item)
-				null -> return@setOnItemLongClickListener false
-			}
-			true
+			val item = entries[position].item
+			if (item != null) callbacks?.onItemLong(item)
+			item != null
 		}
 	}
 
@@ -298,7 +283,7 @@ private class ManageRow(context: Context) : LinearLayout(context) {
 		layoutParams = LayoutParams(context.dp(48), context.dp(48))
 	}
 
-	fun bind(item: LauncherItem, look: Look, manage: ManageMode) {
+	fun bind(item: LauncherItem, look: Look, manage: LauncherModel) {
 		row.bindItem(item, look)
 		val tint = ColorStateList.valueOf(look.colors.onBackground)
 		val app = (item as? LauncherItem.App)?.app
@@ -310,11 +295,11 @@ private class ManageRow(context: Context) : LinearLayout(context) {
 		eye.setImageResource(if (hidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility)
 		eye.imageTintList = tint
 		eye.contentDescription = if (hidden) "Unhide ${item.label}" else "Hide ${item.label}"
-		eye.setOnClickListener { app?.let { manage.onToggleHidden(it.packageName) } }
+		eye.setOnClickListener { app?.let { manage.toggleHidden(it.packageName) } }
 		val favorite = item.key in manage.favorites
 		star.setImageResource(if (favorite) R.drawable.ic_star else R.drawable.ic_star_border)
 		star.imageTintList = tint
 		star.contentDescription = if (favorite) "Remove ${item.label} from favorites" else "Add ${item.label} to favorites"
-		star.setOnClickListener { manage.onToggleFavorite(item.key) }
+		star.setOnClickListener { manage.toggleFavorite(item.key) }
 	}
 }
